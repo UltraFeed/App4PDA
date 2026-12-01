@@ -1,6 +1,7 @@
 package io.github.ultrafeed.app4pda.feature.settings.data
 
 import android.content.ComponentCallbacks
+import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -105,7 +106,7 @@ class SettingsRepository(
         fun checked(key: SettingId) = values.getBoolean(key.storageKey)
 
         val current = item.currentValue(values)
-        var summary = imageCacheSummary(item, item.summaryFor(current))
+        var summary = imageCacheSummary(item, settingSummary(item, current))
         var enabled = item.dependency?.let { checked(it) } ?: true
         when (item.key) {
             SettingId.LAUNCHER_ICON -> enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -142,6 +143,14 @@ class SettingsRepository(
             confirmation = confirmation,
         )
     }
+
+    private fun settingSummary(item: SettingItem, current: String): String =
+        if (item.key == SettingId.APK_INSTALLER && item.options.none { it.value == current })
+            context.getString(
+                R.string.installer_unavailable,
+                ComponentName.unflattenFromString(current)?.packageName.orEmpty(),
+            )
+        else item.summaryFor(current)
 
     private fun imageCacheSummary(item: SettingItem, summary: String): String {
         val origin = item.imageOrigin() ?: return summary
@@ -241,6 +250,7 @@ class SettingsRepository(
 
 internal fun SettingItem.currentValue(values: SettingsValues): String {
     val fallback = SettingsDefaults.text(key.storageKey)
+    if (key == SettingId.APK_INSTALLER) return values.getString(key.storageKey)
     return when (kind) {
         SettingKind.SWITCH -> values.getBoolean(key.storageKey).toString()
         SettingKind.COLOR -> values.getInt(key.storageKey).toString()

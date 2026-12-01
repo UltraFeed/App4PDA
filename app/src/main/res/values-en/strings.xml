@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="apk_installer">App installer</string>
+    <string name="installer_system">System</string>
+    <string name="installer_unavailable">Installer unavailable: %1$s</string>
+    <string name="installer_choose_another">Choose another installer</string>
+    <string name="installer_failed">Could not hand files to the installer</string>
     <string name="forum_background_paused_until">Background forum requests are paused until %1$s.</string>
     <string name="auth_form_renewed">Verification completed. The login form has been refreshed. Enter the new CAPTCHA and confirm sign-in.</string>
     <string name="launcher_icon">App icon</string>

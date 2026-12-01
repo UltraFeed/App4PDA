@@ -216,6 +216,7 @@ internal constructor(
                 val path = entry.path
                 if (entry.group) {
                     val group = checkNotNull(PlayDownloadGroup.read(File(path)))
+                    group.deleteInstallApks()
                     group.files.forEach { file ->
                         val output = group.file(file)
                         controller.records.forget(output.path)

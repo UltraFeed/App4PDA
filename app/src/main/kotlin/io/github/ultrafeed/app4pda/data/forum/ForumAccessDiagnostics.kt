@@ -65,7 +65,7 @@ internal fun forumAccessEvent(
         "ForumAccess",
         "$event host=${uri?.host.orEmpty()} route=$route topic=${
             uri?.getQueryParameter("showtopic")
-                ?: Regex("^t(\\d+)(?:-\\d+)?\\.html(?:&|$)")
+                ?: Regex("""^t(\d+)(?:-\d+)?\.html(?:&|$)""")
                     .find(uri?.encodedQuery.orEmpty())?.groupValues?.get(1).orEmpty()
         } code=${code ?: 0}",
     )

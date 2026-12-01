@@ -91,8 +91,40 @@ private constructor(
         }
     }
 
+    /** External activities read asynchronously. Keep derived APKs with the finished delivery. */
+    internal fun externalInstallApks(): List<File> =
+        synchronized(installationLock) {
+            val originals = apkFiles()
+            if (!isRuStore) return originals
+            val staging = File(directory, INSTALL_APKS)
+            check(staging.canonicalFile.parentFile == directory.canonicalFile)
+            check(staging.isDirectory || staging.mkdir())
+            originals.mapIndexed { index, file ->
+                val target = File(staging, "part-$index.apk")
+                val pending = File(staging, "part-$index.pending")
+                try {
+                    val result = unwrapRuStoreApk(file, pending)
+                    if (result == file) file
+                    else {
+                        check(pending.renameTo(target)) { "Cannot publish prepared APK" }
+                        target
+                    }
+                } finally {
+                    pending.delete()
+                }
+            }
+        }
+
+    internal fun deleteInstallApks() {
+        val staging = File(directory, INSTALL_APKS)
+        check(staging.canonicalFile.parentFile == directory.canonicalFile)
+        check(!staging.exists() || staging.deleteRecursively()) { "Cannot remove prepared APKs" }
+    }
+
     companion object {
         const val MANIFEST: String = "play-delivery.json"
+        private const val INSTALL_APKS = ".install-apks"
+        private val installationLock = Any()
 
         fun read(directory: File): PlayDownloadGroup? {
             val manifest = File(directory, MANIFEST)

@@ -10,35 +10,35 @@ internal constructor(
     private val defaultParsingRules =
         mapOf(
             "app_type" to
-                "<a href=\"http://" +
+                """<a href="http://""" +
                     ForumUrls.HOST +
-                    "/forum/index.php\\?showforum=213\" style=\"font-weight: bold;text-decoration:none\">Android - Игры</a>",
+                    """/forum/index.php\?showforum=213" style="font-weight: bold;text-decoration:none">Android - Игры</a>""",
             "app_group" to "style=\"font-weight: bold;text-decoration:none\">(.+?)</a>",
             "app_name_desc_extra" to
                 ">&nbsp;<b>([^<>]+?)(?:- )*(\\[[^<>]+?\\])*</b>(?:, ([^<>]+))*</div></td>",
-            "app_dt_upd" to "(?iu)обновление[^>]+?>[^<>]*?(\\d{1,2}\\.\\d{1,2}\\.\\d{1,4})[^<>]*?<",
+            "app_dt_upd" to """(?iu)обновление[^>]+?>[^<>]*?(\d{1,2}\.\d{1,2}\.\d{1,4})[^<>]*?<""",
             "app_scr" to
-                "href=\"(http://[^<>]+?\\.(?:png|jpg|gif|jpeg))\".+?<img[^<>]*? src=\"(http://[^<>]+?\\.(?:png|jpg|gif|jpeg))\"",
+                """href="(http://[^<>]+?\.(?:png|jpg|gif|jpeg))".+?<img[^<>]*? src="(http://[^<>]+?\.(?:png|jpg|gif|jpeg))"""",
             "app_ver" to "(?iu)версия[^<>]+?([^<>]+?)<",
             "apk_url" to
-                "href=\"([^<>]+?\\.(?:apk|zip|rar))\"(?:[^<>]+?><img[^<>]+?>[^<>]+?</a> \\(([^<>]+?)\\)<span[^<>]+?>([^<>]+))*",
+                """href="([^<>]+?\.(?:apk|zip|rar))"(?:[^<>]+?><img[^<>]+?>[^<>]+?</a> \(([^<>]+?)\)<span[^<>]+?>([^<>]+))*""",
             "app_desc_shot" to
-                "(?isu)<b>Краткое описание:</b>\\s*(?:<br\\s*/?>\\s*)*(.*?)(?=<br\\s*/?>\\s*<br\\s*/?>|<b>Описание:</b>|$)",
+                """(?isu)<b>Краткое описание:</b>\s*(?:<br\s*/?>\s*)*(.*?)(?=<br\s*/?>\s*<br\s*/?>|<b>Описание:</b>|$)""",
             "google_play_url" to
-                "[(play\\.google\\.com\\/store\\/apps\\/)|(market.android.com\\/)|market:\\/\\/]details\\?id=([^<>]+?)[<|#|\"|&]",
-            "post_update" to "Сообщение отредактировал .*? - (.*?, \\d\\d:\\d\\d)",
+                """[(play\.google\.com\/store\/apps\/)|(market.android.com\/)|market:\/\/]details\?id=([^<>]+?)[<|#|"|&]""",
+            "post_update" to """Сообщение отредактировал .*? - (.*?, \d\d:\d\d)""",
             "user_icon" to
                 """(?s)<div\b[^>]*class=["']photo["'][^>]*>\s*<img\b[^>]*src=["']([^"']+)["']""",
             "login_url" to "https://" + ForumUrls.HOST + "/forum/index.php?act=auth",
             "fav_url" to "https://" + ForumUrls.HOST + "/forum/index.php?act=fav",
             "forum_cookie_validate_pattern" to "member_id=(\\d+)",
-            "login_form_captcha_div" to "<div class=\"captcha\">([\\s\\S]*?)<\\/div>",
-            "login_form_captcha_url" to "<img[^>]*?src=\"([^\"]+)\"",
-            "login_form_captcha_time" to "name=\"captcha-time\"[^>]*?value=\"([^\"]*)\"",
-            "login_form_captcha_sig" to "name=\"captcha-sig\"[^>]*?value=\"([^\"]*)\"",
-            "login_form_errors" to "<ul class=\"errors-list\">([\\s\\S]*?)</ul>",
+            "login_form_captcha_div" to """<div class="captcha">([\s\S]*?)<\/div>""",
+            "login_form_captcha_url" to """<img[^>]*?src="([^"]+)"""",
+            "login_form_captcha_time" to """name="captcha-time"[^>]*?value="([^"]*)"""",
+            "login_form_captcha_sig" to """name="captcha-sig"[^>]*?value="([^"]*)"""",
+            "login_form_errors" to """<ul class="errors-list">([\s\S]*?)</ul>""",
             "forum_date_format" to "dd.MM.yy, HH:mm",
-            "post_id_from_url" to "^.+?#entry(\\d+?)$",
+            "post_id_from_url" to """^.+?#entry(\d+?)$""",
             "forum_url_find_post" to
                 "https://" + ForumUrls.HOST + "/forum/index.php?act=findpost&pid=%post_id%",
             "forum_url_show_topic" to

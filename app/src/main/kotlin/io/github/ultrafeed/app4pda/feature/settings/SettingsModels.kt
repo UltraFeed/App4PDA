@@ -69,6 +69,7 @@ enum class SettingId(val storageKey: String) {
     NOTIFICATION_SETTINGS("notification_settings"),
     DOWNLOAD("download"),
     OPEN_DOWNLOADS("open_downloads"),
+    APK_INSTALLER("apk_installer"),
     NO_CALC_SIGNATYRE_APP_BEFOR_INSTALL(
         "no_calc_signatyre_app_befor_install",
     ),

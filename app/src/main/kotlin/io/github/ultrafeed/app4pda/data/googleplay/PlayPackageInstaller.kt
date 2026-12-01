@@ -14,6 +14,11 @@ import java.io.File
 
 class PlayPackageInstaller(private val packages: PackageInspector) {
     fun install(context: Context, directory: File) {
+        if (directory.isFile) {
+            val info = checkNotNull(packages.artifacts.readApk(directory.path, 0)) { "Invalid APK" }
+            install(context, info.packageName, listOf(directory))
+            return
+        }
         val group = checkNotNull(PlayDownloadGroup.read(directory)) { "Delivery manifest missing" }
         group.withInstallApks(context.cacheDir) { files -> install(context, group, files) }
     }
@@ -45,10 +50,14 @@ class PlayPackageInstaller(private val packages: PackageInspector) {
         }
         // A split cannot be parsed as a standalone package. PackageInstaller validates
         // package, version and signatures of the entire session before committing it.
+        install(context, group.packageName, files)
+    }
+
+    private fun install(context: Context, packageName: String, files: List<File>) {
         val installer = context.packageManager.packageInstaller
         val params =
             PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(group.packageName)
+                setAppPackageName(packageName)
                 setSize(files.sumOf { it.length() })
             }
         val id = installer.createSession(params)

@@ -9,7 +9,7 @@ object ForumPackageNames {
     private val packageName = Regex(PACKAGE)
     private val labelledPackage =
         Regex(
-            "(?:Имя\\s+пакета|Название\\s+пакета|package\\s*name|Пакет|ID\\s+приложения)\\s*[:：]?\\s*($PACKAGE)",
+            """(?:Имя\s+пакета|Название\s+пакета|package\s*name|Пакет|ID\s+приложения)\s*[:：]?\s*($PACKAGE)""",
             RegexOption.IGNORE_CASE,
         )
 

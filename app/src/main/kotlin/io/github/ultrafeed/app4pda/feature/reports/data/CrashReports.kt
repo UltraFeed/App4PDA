@@ -87,8 +87,15 @@ class CrashReports(
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val versionCode = PackageInfoCompat.getLongVersionCode(info)
         val trace = StringWriter().also { failure.printStackTrace(PrintWriter(it)) }.toString()
-        val text =
-            "Time: ${Date()}\nApp: ${context.packageName} ${info.versionName} ($versionCode)\nAndroid: ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nThread: ${thread.name}\n\n$trace"
+        val text = buildString {
+            appendLine("Time: ${Date()}")
+            appendLine("App: ${context.packageName} ${info.versionName} ($versionCode)")
+            appendLine("Android: ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Thread: ${thread.name}")
+            appendLine()
+            append(trace)
+        }
         val report =
             try {
                 cache.save(text)

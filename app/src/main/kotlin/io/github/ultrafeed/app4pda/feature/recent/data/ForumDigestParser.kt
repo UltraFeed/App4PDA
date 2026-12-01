@@ -16,8 +16,7 @@ data class DigestPage(
 object ForumDigestParser {
     private const val TOPIC_ID = 127361
     const val URL: String = "https://4pda.to/forum/lofiversion/index.php?t$TOPIC_ID.html"
-    private val period =
-        Regex("\\d{1,2}\\s+\\p{L}+\\s+\\d{4}\\s*[-–—]\\s*\\d{1,2}\\s+\\p{L}+\\s+\\d{4}")
+    private val period = Regex("""\d{1,2}\s+\p{L}+\s+\d{4}\s*[-–—]\s*\d{1,2}\s+\p{L}+\s+\d{4}""")
 
     fun parse(html: String, url: String): DigestPage {
         val document = Jsoup.parse(html, url)

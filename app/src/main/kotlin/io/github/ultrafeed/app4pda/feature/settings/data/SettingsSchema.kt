@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.appearance.ThemeMode
 import io.github.ultrafeed.app4pda.core.images.ImageCacheSettings
+import io.github.ultrafeed.app4pda.core.packages.ApkInstallers
 import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
 import io.github.ultrafeed.app4pda.feature.recent.data.DigestCoverage
 import io.github.ultrafeed.app4pda.feature.settings.SettingAction
@@ -274,6 +275,13 @@ internal fun Context.notificationsSettings(): List<SettingItem> =
 
 internal fun Context.downloadsSettings(): List<SettingItem> =
     listOf(
+        SettingItem(
+            SettingId.APK_INSTALLER,
+            SettingsPage.DOWNLOADS,
+            getString(R.string.apk_installer),
+            SettingKind.CHOICE,
+            options = ApkInstallers(this).options().map { SettingOption(it.value, it.title) },
+        ),
         SettingItem(
             SettingId.OPEN_DOWNLOADS,
             SettingsPage.DOWNLOADS,

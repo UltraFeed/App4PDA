@@ -19,7 +19,7 @@ object ForumListing {
     private const val PAGE_OFFSET_GROUP = 3
     private val address =
         Regex(
-            "([ft])(\\d+)(?:-(\\d+))?\\.html=?",
+            """([ft])(\d+)(?:-(\d+))?\.html=?""",
         )
 
     fun url(

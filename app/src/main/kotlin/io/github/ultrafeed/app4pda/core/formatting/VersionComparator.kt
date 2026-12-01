@@ -44,7 +44,7 @@ object VersionComparator {
                 .replace(Regex("[^0-9-]"), " ")
                 .trim()
                 .replace(Regex("\\s+"), ".")
-        return Regex("(?<=\\.|^)([-\\d]+?)(?=\\.|$)")
+        return Regex("""(?<=\.|^)([-\d]+?)(?=\.|$)""")
             .findAll(normalized)
             .map { it.groupValues[1].toIntOrNull() ?: 0 }
             .toList()

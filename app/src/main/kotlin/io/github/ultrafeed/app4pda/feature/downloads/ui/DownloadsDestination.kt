@@ -4,8 +4,6 @@ import android.R as AndroidR
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,27 +16,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.MainActivity
 import io.github.ultrafeed.app4pda.app.shell.ScreenFrame
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
-import io.github.ultrafeed.app4pda.data.googleplay.PlayPackageInstaller
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadEntry
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadsUiState
 import io.github.ultrafeed.app4pda.feature.downloads.InstallRequest
 import io.github.ultrafeed.app4pda.feature.downloads.data.ReadyDownloadFile
 import java.io.IOException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.qualifier.named
 
 @Composable
 internal fun DownloadsDestination(
@@ -46,7 +36,6 @@ internal fun DownloadsDestination(
     onBack: () -> Unit,
 ) {
     val model: DownloadsViewModel = koinViewModel()
-    val installer: PlayPackageInstaller = koinInject()
     val ui by model.state.collectAsStateWithLifecycle()
     var installAfterUninstall by rememberSaveable { mutableStateOf<String?>(null) }
     var uninstallPackage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -62,7 +51,19 @@ internal fun DownloadsDestination(
             { model.refresh() },
         )
 
-    val openFile = rememberPermittedFileOpener(activity, installer) { openRequest = it }
+    val install = rememberApkInstallation(activity)
+    val openFile: (InstallRequest) -> Unit = { request ->
+        activity.downloadAction {
+            val ready = ReadyDownloadFile(activity, request.path, request.installable)
+            if (ready.installable) install(request.path)
+            else
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(ready.uri(activity), ready.mimeType)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                )
+        }
+    }
     LaunchedEffect(openRequest) {
         openRequest?.let { path ->
             openRequest = null
@@ -91,32 +92,6 @@ internal fun DownloadsDestination(
                 Intent(Intent.ACTION_DELETE, Uri.fromParts("package", request.packageName, null)),
             )
         }
-    }
-}
-
-@Composable
-private fun rememberPermittedFileOpener(
-    activity: MainActivity,
-    installer: PlayPackageInstaller,
-    onOpen: (String) -> Unit,
-): (InstallRequest) -> Unit {
-    var installAfterPermission by rememberSaveable { mutableStateOf<String?>(null) }
-    val permission =
-        rememberInstallPermission(
-            activity,
-            { installAfterPermission.also { installAfterPermission = null } },
-        ) {
-            onOpen(it)
-        }
-
-    return rememberReadyFileOpener(activity, installer) { path ->
-        installAfterPermission = path
-        permission.launch(
-            Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                ("package:" + activity.packageName).toUri(),
-            ),
-        )
     }
 }
 
@@ -150,43 +125,6 @@ private class DownloadLaunchers(
     val document: (String) -> Unit,
     val directory: () -> Unit,
 )
-
-@Composable
-private fun rememberReadyFileOpener(
-    activity: MainActivity,
-    installer: PlayPackageInstaller,
-    onPermissionRequired: (String) -> Unit,
-): (InstallRequest) -> Unit {
-    val scope = rememberCoroutineScope()
-    val io: CoroutineDispatcher = koinInject(named("io"))
-    return { request ->
-        activity.downloadAction {
-            val ready = ReadyDownloadFile(activity, request.path, request.installable)
-            if (
-                ready.installable &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    !activity.packageManager.canRequestPackageInstalls()
-            )
-                onPermissionRequired(
-                    request.path,
-                )
-            else if (ready.split)
-                scope.launch {
-                    activity.downloadAction {
-                        withContext(io) {
-                            installer.install(activity.applicationContext, ready.file)
-                        }
-                    }
-                }
-            else
-                activity.startActivity(
-                    Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(ready.uri(activity), ready.mimeType)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                )
-        }
-    }
-}
 
 private fun performDownloadAction(
     activity: MainActivity,

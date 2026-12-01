@@ -70,6 +70,8 @@ detekt {
 
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
     jvmTarget.set(javaTarget)
+    // KSP classes are part of the type-aware analysis libraries in Detekt 2.
+    if (name == "detektDebug") dependsOn("kspDebugKotlin")
 }
 
 koinCompiler {

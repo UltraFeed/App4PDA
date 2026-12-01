@@ -118,7 +118,7 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
         if (view.url != url || target?.host != ForumUrls.HOST) return
         if (target.scheme != "https" || !target.encodedPath.startsWith("/forum/")) return
         view.evaluateJavascript(
-            "!!document.querySelector('#ipbwrapper, [id^=post-main-], .postcontent, input[name=\"captcha-time\"], input[name=\"login\"]') && !document.querySelector('#challenge-running, #challenge-stage, script[src*=\"/cdn-cgi/challenge-platform/\"]')",
+            """!!document.querySelector('#ipbwrapper, [id^=post-main-], .postcontent, input[name="captcha-time"], input[name="login"]') && !document.querySelector('#challenge-running, #challenge-stage, script[src*="/cdn-cgi/challenge-platform/"]')""",
         ) { ready ->
             if (ready == "true" && view.url == url && !verification.result.isCompleted) {
                 val cookie =

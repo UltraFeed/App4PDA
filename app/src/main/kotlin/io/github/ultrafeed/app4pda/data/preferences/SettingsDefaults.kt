@@ -2,6 +2,7 @@ package io.github.ultrafeed.app4pda.data.preferences
 
 import io.github.ultrafeed.app4pda.core.appearance.AppearanceDefaults
 import io.github.ultrafeed.app4pda.core.appearance.ThemeMode
+import io.github.ultrafeed.app4pda.core.packages.ApkInstallers
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogSort
 import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
 
@@ -36,6 +37,7 @@ internal object SettingsDefaults {
             "theme_mode" to ThemeMode.SYSTEM.name,
             "background_update_interval" to "60",
             "open_downloads" to "ask",
+            ApkInstallers.SETTING to ApkInstallers.SYSTEM,
             "forum_cache_size" to "100",
             "google_play_image_cache_size" to "100",
             "rustore_image_cache_size" to "100",
