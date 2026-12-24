@@ -28,6 +28,7 @@ internal fun DownloadModel.toTransfer() =
         },
         transferBytes(File(path, fileName)),
         total.takeIf { it > 0 },
+        listOf(File(path, fileName).path),
     )
 
 internal fun transferBytes(file: File): Long =

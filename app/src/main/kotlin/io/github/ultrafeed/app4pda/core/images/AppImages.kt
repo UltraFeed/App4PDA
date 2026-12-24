@@ -141,16 +141,20 @@ class AppImages(
             settings.changes
                 .map { values -> ImageOrigin.entries.associateWith(values::imageCache) }
                 .distinctUntilChanged()
-                .collect { sizes() }
+                .collect { configureCaches(measure = false) }
         }
     }
 
-    suspend fun sizes(): Map<ImageOrigin, Long?> =
+    internal fun cacheDirectory(origin: ImageOrigin): File = caches.getValue(origin).directory
+
+    suspend fun sizes(): Map<ImageOrigin, Long?> = configureCaches(measure = true)
+
+    private suspend fun configureCaches(measure: Boolean): Map<ImageOrigin, Long?> =
         ImageOrigin.entries.associateWith { origin ->
             try {
                 val cache = caches.getValue(origin)
                 cache.resize { settings.awaitReady().imageCache(origin) }
-                cache.size()
+                if (measure) cache.size() else null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IOException) {

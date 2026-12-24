@@ -5,10 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ultrafeed.app4pda.core.packages.PackageInspector
+import io.github.ultrafeed.app4pda.data.preferences.InstalledSort
 import io.github.ultrafeed.app4pda.feature.installed.AppSection
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledAppsState
-import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
 import io.github.ultrafeed.app4pda.feature.installed.UpdateProvider
 import io.github.ultrafeed.app4pda.feature.installed.UpdateSource
 import io.github.ultrafeed.app4pda.feature.installed.data.InstalledAppsRepository
@@ -32,7 +32,6 @@ data class InstalledAppsUiState(
     val section: AppSection,
     val query: String,
     val sorting: InstalledSort,
-    val rows: List<InstalledApp>,
     val actionBusy: Boolean = false,
 )
 
@@ -68,7 +67,6 @@ class InstalledAppsViewModel(
                     selectedSection,
                     query,
                     sorting,
-                    filterApps(source.apps, selectedSection, sorting),
                     busy,
                 )
             }
@@ -80,7 +78,6 @@ class InstalledAppsViewModel(
                     initial,
                     saved["query"] ?: "",
                     InstalledSort.fromStorage(saved["sorting"] ?: initialSorting.storageValue),
-                    emptyList(),
                 ),
             )
 

@@ -48,6 +48,7 @@ enum class TransferCommand {
 }
 
 enum class TransferState {
+    CORRUPT,
     CANCELLING,
     QUEUED,
     RUNNING,
@@ -67,6 +68,7 @@ data class ActiveDownload(
     val state: TransferState,
     val downloadedBytes: Long,
     val totalBytes: Long?,
+    internal val paths: List<String> = emptyList(),
 ) {
     val progress: Float?
         get() =

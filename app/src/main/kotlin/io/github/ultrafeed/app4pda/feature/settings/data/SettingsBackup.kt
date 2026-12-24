@@ -4,15 +4,17 @@ import android.content.Context
 import android.net.Uri
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.packages.PackageInspector
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
+import io.github.ultrafeed.app4pda.data.preferences.CatalogSort
 import io.github.ultrafeed.app4pda.data.preferences.ForumAccount
 import io.github.ultrafeed.app4pda.data.preferences.SettingsDefaults
 import io.github.ultrafeed.app4pda.data.preferences.forumAccounts
 import io.github.ultrafeed.app4pda.feature.auth.data.ForumAuthRepository
-import io.github.ultrafeed.app4pda.feature.catalog.CatalogSort
-import io.github.ultrafeed.app4pda.feature.installed.AppPreferences
 import io.github.ultrafeed.app4pda.feature.installed.AppPreferencesJson
+import io.github.ultrafeed.app4pda.feature.installed.BackupApp
+import io.github.ultrafeed.app4pda.feature.installed.BackupBinding
 import io.github.ultrafeed.app4pda.feature.installed.data.InstalledAppsStore
 import io.github.ultrafeed.app4pda.feature.installed.data.UpdateSchedule
 import java.io.ByteArrayOutputStream
@@ -34,15 +36,6 @@ internal class SettingsBackup(
     val settings: JsonObject,
     val accounts: List<ForumAccount>,
     val apps: List<BackupApp>,
-)
-
-@Serializable internal data class BackupBinding(val topicId: Int?)
-
-@Serializable
-internal data class BackupApp(
-    val packageName: String,
-    val preferences: JsonObject = JsonObject(emptyMap()),
-    val binding: BackupBinding? = null,
 )
 
 internal class BackupImport(

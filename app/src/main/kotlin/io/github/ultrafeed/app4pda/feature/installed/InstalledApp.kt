@@ -3,6 +3,9 @@ package io.github.ultrafeed.app4pda.feature.installed
 import io.github.ultrafeed.app4pda.core.formatting.VersionComparator
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import io.github.ultrafeed.app4pda.data.database.ForumApp
+import io.github.ultrafeed.app4pda.data.database.SourceDiscovery
 import kotlinx.serialization.Serializable
 
 /** Application identity is its package, or its topic when no package is known. */
@@ -56,7 +59,6 @@ class InstalledApp(
     val visibleUpdate: Boolean
         get() =
             eligibleForUpdates &&
-                !hidden &&
                 ((forumUpdate && !preferences.ignoreForum) ||
                     (marketUpdate && !preferences.ignoreMarket) ||
                     (ruStoreUpdate && !preferences.ignoreRuStore))
@@ -89,7 +91,7 @@ class InstalledApp(
             AppSection.FAVORITES -> preferences.favorite
             AppSection.HIDDEN -> false
             AppSection.UPDATES -> visibleUpdate
-            AppSection.APPLICATIONS -> installed && (forum.topicId > 0 || preferences.ignoreForum)
+            AppSection.APPLICATIONS -> installed
             AppSection.UNLINKED -> eligibleForLinking && bindingSearchCompleted
             AppSection.PENDING_LINKING -> eligibleForLinking && !bindingSearchCompleted
         }
@@ -101,29 +103,6 @@ class InstalledApp(
     val userChoicesEditable: Boolean
         get() = !hidden && !belongsTo(AppSection.PENDING_LINKING)
 }
-
-data class ForumApp(
-    val topicId: Int = 0,
-    val name: String = "",
-    val versionName: String = "",
-    val description: String = "",
-    val updatedAt: Long = 0,
-    val fetchedAt: Long = 0,
-    val forumType: Int = -1,
-    val iconUrl: String = "",
-    val iconVersion: Long = 0,
-)
-
-data class SourceDiscovery(val found: Boolean = false, val checkedAt: Long = 0)
-
-@Serializable
-data class AppPreferences(
-    val favorite: Boolean = false,
-    val hidden: Boolean = false,
-    val ignoreForum: Boolean = false,
-    val ignoreMarket: Boolean = false,
-    val ignoreRuStore: Boolean = false,
-)
 
 data class MarketRelease(val versionName: String, val versionCode: Long, val updatedAt: Long)
 
@@ -145,8 +124,13 @@ enum class UpdateSource {
     RUSTORE,
 }
 
+data class InstalledAppList(val apps: List<InstalledApp> = emptyList()) {
+    val counts: Map<AppSection, Int> =
+        AppSection.entries.associateWith { section -> apps.count { it.belongsTo(section) } }
+}
+
 data class InstalledAppsState(
-    val apps: List<InstalledApp> = emptyList(),
+    val snapshot: InstalledAppList = InstalledAppList(),
     val loading: Boolean = false,
     val userRefreshing: Boolean = false,
     val completed: Int = 0,
@@ -155,6 +139,9 @@ data class InstalledAppsState(
     val initialized: Boolean = false,
     val unavailableOnPlay: Set<String> = emptySet(),
 ) {
-    val counts: Map<AppSection, Int> =
-        AppSection.entries.associateWith { section -> apps.count { it.belongsTo(section) } }
+    val apps: List<InstalledApp>
+        get() = snapshot.apps
+
+    val counts: Map<AppSection, Int>
+        get() = snapshot.counts
 }

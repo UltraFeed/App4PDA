@@ -17,10 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,8 +35,6 @@ import io.github.ultrafeed.app4pda.feature.catalog.CatalogRow
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogUiState
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledCardAppearance
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun CatalogScreen(
@@ -51,23 +47,12 @@ fun CatalogScreen(
     onRetry: () -> Unit,
     onOpen: (CatalogApp) -> Unit,
     installedCards: List<InstalledApp>? = null,
-    onVisibleTopics: suspend (List<Int>) -> Unit = {},
+    onDismissError: () -> Unit = {},
     cardAppearance: InstalledCardAppearance = InstalledCardAppearance(),
     onCategory: (CatalogCategory) -> Unit = {},
 ) {
     val list = rememberLazyListState()
     ScrollToTopOnReselection(list)
-    val currentRows by rememberUpdatedState(state.rows)
-    val visibleTopics by rememberUpdatedState(onVisibleTopics)
-    LaunchedEffect(list) {
-        snapshotFlow {
-            list.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                (currentRows.getOrNull(item.index) as? CatalogApp)?.topicId
-            }
-        }
-            .distinctUntilChanged()
-            .collectLatest { visibleTopics(it) }
-    }
     var topicDialog by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         CatalogSearchField(state.draft, onDraft) { onSearch() }
@@ -79,7 +64,7 @@ fun CatalogScreen(
                 Text(stringResource(R.string.bind_topic_id))
             }
         if (state.loading) AppLoadingIndicator(Modifier.padding(AppLayout.content))
-        CatalogError(state, onRetry)
+        CatalogError(state, onRetry, onDismissError)
         LazyColumn(
             state = list,
             modifier = Modifier.weight(1f),
@@ -92,7 +77,7 @@ fun CatalogScreen(
             if (state.hasMore)
                 item {
                     LaunchedEffect(state.page, list.isScrollInProgress) {
-                        if (list.isScrollInProgress) onNext()
+                        if (list.isScrollInProgress && state.failure == null) onNext()
                     }
                     TextButton(onNext, enabled = !state.loading) {
                         Text(stringResource(R.string.catalog_more))
@@ -104,7 +89,7 @@ fun CatalogScreen(
 }
 
 @Composable
-private fun CatalogError(state: CatalogUiState, onRetry: () -> Unit) {
+private fun CatalogError(state: CatalogUiState, onRetry: () -> Unit, onDismissError: () -> Unit) {
     if (state.error)
         AppErrorCard(
             problem =
@@ -119,6 +104,7 @@ private fun CatalogError(state: CatalogUiState, onRetry: () -> Unit) {
                         ),
                     ),
             onRetry = onRetry,
+            onDismiss = onDismissError,
             modifier = Modifier.padding(AppLayout.content),
         )
 }

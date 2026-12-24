@@ -16,6 +16,12 @@ interface HttpStatusFailure {
     val httpStatus: Int?
 }
 
+class StoreReleaseChanged : IOException("Store release changed") {
+    private companion object {
+        private const val serialVersionUID = 1L
+    }
+}
+
 class SourceHttpException(val status: Int) : IOException("HTTP $status"), HttpStatusFailure {
     private companion object {
         private const val serialVersionUID = 1L
@@ -29,6 +35,7 @@ data class SourceProblem(
     val code: String,
     val description: String,
     val forumPaused: Boolean = false,
+    val localDeferral: Boolean = false,
 ) {
     companion object {
         fun from(context: Context, source: String, failure: Throwable): SourceProblem {
@@ -83,7 +90,12 @@ data class SourceProblem(
 
                     else -> "UNEXPECTED" to context.getString(R.string.source_problem_unknown)
                 }
-            return SourceProblem("$source · $code", message, forumPaused = pause != null)
+            return SourceProblem(
+                "$source · $code",
+                message,
+                forumPaused = pause != null,
+                localDeferral = (failure as? ForumApiException)?.reason == ForumFailure.PAUSED,
+            )
         }
     }
 }

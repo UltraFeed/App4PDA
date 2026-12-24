@@ -1,58 +1,34 @@
 package io.github.ultrafeed.app4pda.feature.details.data
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.text.htmlEncode
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.formatting.DisplayFormats
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
-import io.github.ultrafeed.app4pda.core.packages.AbiUtils
 import io.github.ultrafeed.app4pda.data.forum.ForumDocumentParser
 import io.github.ultrafeed.app4pda.data.forum.ForumInfo
 import io.github.ultrafeed.app4pda.data.googleplay.PlayAppDetails
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreDetails
 import io.github.ultrafeed.app4pda.feature.details.DetailsFile
 import io.github.ultrafeed.app4pda.feature.details.DetailsSection
-import io.github.ultrafeed.app4pda.feature.details.ForumFileFormatter
+import io.github.ultrafeed.app4pda.feature.downloads.ForumFileFormatter
 
-internal fun forumFiles(
-    context: Context,
-    info: ForumInfo?,
-    pack: String,
-    installedVersion: Long,
-    checkVersionCode: Boolean,
-): List<DetailsFile> {
-    return info
-        ?.files
-        .orEmpty()
-        .filter { it.fileName.endsWith(".apk", ignoreCase = true) }
-        .distinctBy { it.fileId }
-        .take(1)
-        .map { file ->
-            val update =
-                file.fileVersionCode > installedVersion &&
-                    file.packageName == pack &&
-                    file.supportsAbi(
-                        AbiUtils.getAbiFlags(
-                            Build.SUPPORTED_ABIS,
-                        ),
-                    ) &&
-                    file.minSdk <= Build.VERSION.SDK_INT &&
-                    (!checkVersionCode || file.hasRealVersionCode)
-            DetailsFile(
-                "forum:${file.fileId}:${file.downloadUrl}",
-                file.fileName,
-                file.version,
-                file.displaySize,
-                file.downloadUrl,
-                file.topicId,
-                file.postId,
-                ForumFileFormatter.describe(file, context),
-                update,
-            )
-        }
+internal fun forumFiles(context: Context, info: ForumInfo?): List<DetailsFile> {
+    val file =
+        info?.files?.firstOrNull { it.fileName.endsWith(".apk", ignoreCase = true) }
+            ?: return emptyList()
+    return listOf(
+        DetailsFile(
+            id = "forum:${file.fileId}:${file.downloadUrl}",
+            name = file.fileName,
+            version = "",
+            size = file.displaySize,
+            url = file.downloadUrl,
+            topicId = file.topicId,
+            postId = 0,
+            details = ForumFileFormatter.describe(file, context),
+        ),
+    )
 }
 
 internal fun playSection(context: Context, info: PlayAppDetails): DetailsSection {
@@ -126,12 +102,11 @@ internal fun LoadedDetails.withStorePages(
     context: Context,
     play: PlayAppDetails?,
     ruStore: RuStoreDetails?,
-    installedVersion: Long,
     language: String,
 ): LoadedDetails {
     val loaded = this
     val files = loaded.data.files.toMutableList()
-    play?.let { playFile(context, it, installedVersion)?.let(files::add) }
+    play?.let { playFile(context, it)?.let(files::add) }
     ruStore?.let { files += ruStoreFile(context, it) }
     return loaded.copy(
         data =
@@ -151,7 +126,6 @@ internal fun LoadedDetails.withStorePages(
 internal fun playFile(
     context: Context,
     play: PlayAppDetails,
-    installedVersion: Long,
 ): DetailsFile? =
     if (!play.free || play.restricted) null
     else
@@ -169,9 +143,9 @@ internal fun playFile(
             0,
             0,
             play.name,
-            play.release.versionCode > installedVersion,
-            true,
+            market = true,
             packageName = play.release.packageName,
+            versionCode = play.release.versionCode,
         )
 
 internal fun ruStoreFile(
@@ -192,19 +166,10 @@ internal fun ruStoreFile(
         0,
         0,
         ruStore.appName,
-        false,
         ruStore = true,
         packageName = ruStore.packageName,
+        versionCode = ruStore.versionCode,
     )
-
-internal fun Context.installedVersionCode(packageName: String): Long =
-    try {
-        PackageInfoCompat.getLongVersionCode(
-            packageManager.getPackageInfo(packageName, 0),
-        )
-    } catch (_: PackageManager.NameNotFoundException) {
-        0L
-    }
 
 internal fun Context.failedStoreSection(
     title: String,

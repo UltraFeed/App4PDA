@@ -19,6 +19,7 @@ import io.github.ultrafeed.app4pda.core.network.createForumPagesClient
 import io.github.ultrafeed.app4pda.core.packages.PackageInspector
 import io.github.ultrafeed.app4pda.data.database.DownloadRecordsDao
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
+import io.github.ultrafeed.app4pda.data.digest.ForumDigest
 import io.github.ultrafeed.app4pda.data.forum.ForumApiClient
 import io.github.ultrafeed.app4pda.data.forum.ForumCache
 import io.github.ultrafeed.app4pda.data.forum.ForumCatalogCache
@@ -37,6 +38,7 @@ import io.github.ultrafeed.app4pda.data.googleplay.PlayPackageInstaller
 import io.github.ultrafeed.app4pda.data.googleplay.PlayPageCache
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.createSettingsDataStore
+import io.github.ultrafeed.app4pda.data.reports.CrashReports
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreRepository
 import io.github.ultrafeed.app4pda.feature.auth.data.ForumAuthHttp
 import io.github.ultrafeed.app4pda.feature.auth.data.ForumAuthRepository
@@ -65,9 +67,7 @@ import io.github.ultrafeed.app4pda.feature.installed.data.UpdateWorker
 import io.github.ultrafeed.app4pda.feature.installed.ui.InstalledAppsViewModel
 import io.github.ultrafeed.app4pda.feature.lookup.data.AppLookupRepository
 import io.github.ultrafeed.app4pda.feature.lookup.ui.AppLookupViewModel
-import io.github.ultrafeed.app4pda.feature.recent.data.ForumDigest
 import io.github.ultrafeed.app4pda.feature.recent.ui.DigestViewModel
-import io.github.ultrafeed.app4pda.feature.reports.data.CrashReports
 import io.github.ultrafeed.app4pda.feature.settings.data.AppCacheMaintenance
 import io.github.ultrafeed.app4pda.feature.settings.data.SettingsBackupRepository
 import io.github.ultrafeed.app4pda.feature.settings.data.SettingsRepository
@@ -136,7 +136,7 @@ internal val infrastructureModule = module {
 }
 
 internal val dataModule = module {
-    single { PlayPageCache(androidContext()) }
+    single { PlayPageCache(androidContext(), get()) }
     single {
         ForumRequests(
             get(),

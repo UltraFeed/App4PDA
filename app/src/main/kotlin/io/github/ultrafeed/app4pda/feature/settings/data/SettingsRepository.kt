@@ -13,9 +13,9 @@ import io.github.ultrafeed.app4pda.core.images.ImageOrigin
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsDefaults
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
+import io.github.ultrafeed.app4pda.data.reports.CrashReports
 import io.github.ultrafeed.app4pda.feature.installed.InstalledCardAppearance
 import io.github.ultrafeed.app4pda.feature.installed.data.UpdateSchedule
-import io.github.ultrafeed.app4pda.feature.reports.data.CrashReports
 import io.github.ultrafeed.app4pda.feature.settings.SettingId
 import io.github.ultrafeed.app4pda.feature.settings.SettingItem
 import io.github.ultrafeed.app4pda.feature.settings.SettingKind
@@ -213,9 +213,10 @@ class SettingsRepository(
     }
 
     suspend fun refreshCacheSizes() {
-        imageBytes = cache.imageSizes()
-        refresh()
-        cacheBytes = cache.size()
+        val sizes = cache.imageSizes()
+        val total = cache.size(sizes)
+        imageBytes = sizes
+        cacheBytes = total
         refresh()
     }
 

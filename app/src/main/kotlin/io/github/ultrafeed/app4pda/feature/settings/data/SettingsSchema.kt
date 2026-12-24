@@ -3,11 +3,11 @@ package io.github.ultrafeed.app4pda.feature.settings.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import io.github.ultrafeed.app4pda.R
+import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.appearance.ThemeMode
 import io.github.ultrafeed.app4pda.core.images.ImageCacheSettings
 import io.github.ultrafeed.app4pda.core.packages.ApkInstallers
-import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestCoverage
+import io.github.ultrafeed.app4pda.data.preferences.InstalledSort
 import io.github.ultrafeed.app4pda.feature.settings.SettingAction
 import io.github.ultrafeed.app4pda.feature.settings.SettingId
 import io.github.ultrafeed.app4pda.feature.settings.SettingItem
@@ -159,18 +159,11 @@ internal fun Context.sourcesSettings(): List<SettingItem> =
             summary = getString(R.string.rustore_check_updates_summary),
         ),
         SettingItem(
-            SettingId.VERSION_CODE_CHECK,
-            SettingsPage.SOURCES,
-            getString(R.string.settings_forum_version_code_check),
-            SettingKind.SWITCH,
-            summary = getString(R.string.settings_forum_version_code_check_ext),
-        ),
-        SettingItem(
             SettingId.DIGEST_NEW_ISSUES,
             SettingsPage.SOURCES,
             getString(R.string.digest_new_issues),
             SettingKind.CHOICE,
-            options = DigestCoverage.ISSUE_COUNTS.map { SettingOption("$it", "$it") },
+            options = AppPolicy.digestIssueCounts.map { SettingOption("$it", "$it") },
             summary = getString(R.string.digest_issues_summary),
         ),
         SettingItem(
@@ -178,7 +171,7 @@ internal fun Context.sourcesSettings(): List<SettingItem> =
             SettingsPage.SOURCES,
             getString(R.string.digest_updated_issues),
             SettingKind.CHOICE,
-            options = DigestCoverage.ISSUE_COUNTS.map { SettingOption("$it", "$it") },
+            options = AppPolicy.digestIssueCounts.map { SettingOption("$it", "$it") },
             summary = getString(R.string.digest_issues_summary),
         ),
         SettingItem(

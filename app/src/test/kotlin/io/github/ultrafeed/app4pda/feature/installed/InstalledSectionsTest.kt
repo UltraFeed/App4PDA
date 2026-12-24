@@ -1,6 +1,8 @@
 package io.github.ultrafeed.app4pda.feature.installed
 
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import io.github.ultrafeed.app4pda.data.database.ForumApp
 import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Test
@@ -16,8 +18,8 @@ class InstalledSectionsTest {
         )
 
     @Test
-    fun completedUnlinkedApplicationsBelongToNotLinked() {
-        assertThat(app(true).belongsTo(AppSection.APPLICATIONS), `is`(false))
+    fun completedUnlinkedApplicationsRemainInAppsAndNotLinked() {
+        assertThat(app(true).belongsTo(AppSection.APPLICATIONS), `is`(true))
         assertThat(app(true).belongsTo(AppSection.UNLINKED), `is`(true))
         assertThat(app(true).belongsTo(AppSection.PENDING_LINKING), `is`(false))
         for (completed in listOf(false, true)) {
@@ -30,10 +32,10 @@ class InstalledSectionsTest {
     }
 
     @Test
-    fun pendingApplicationsMoveToAppsOnlyAfterLinking() {
+    fun pendingApplicationsRemainInAppsThroughoutLinking() {
         assertThat(app(false).belongsTo(AppSection.PENDING_LINKING), `is`(true))
         assertThat(app(false).belongsTo(AppSection.UNLINKED), `is`(false))
-        assertThat(app(false).belongsTo(AppSection.APPLICATIONS), `is`(false))
+        assertThat(app(false).belongsTo(AppSection.APPLICATIONS), `is`(true))
         assertThat(app(false).userChoicesEditable, `is`(false))
         assertThat(app(true).userChoicesEditable, `is`(true))
         for (completed in listOf(false, true)) {
@@ -44,7 +46,11 @@ class InstalledSectionsTest {
     }
 
     @Test
-    fun hiddenApplicationsNeverEnterEitherVisibleSection() {
+    fun appsExcludesUninstalledAndHiddenPackages() {
+        assertThat(
+            app(true, topic = 1).with(local = null).belongsTo(AppSection.APPLICATIONS),
+            `is`(false),
+        )
         listOf(false, true).forEach { completed ->
             assertThat(app(completed, hidden = true).userChoicesEditable, `is`(false))
             assertThat(

@@ -25,13 +25,13 @@ import io.github.ultrafeed.app4pda.app.MainActivity
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.data.database.NotifiedRelease
 import io.github.ultrafeed.app4pda.data.database.UpdateNotificationDao
+import io.github.ultrafeed.app4pda.data.digest.ForumDigest
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumFailure
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsDefaults
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
-import io.github.ultrafeed.app4pda.feature.recent.data.ForumDigest
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -73,10 +73,12 @@ class UpdateWorker(
     private suspend fun refreshDigest(): Result =
         try {
             val groups = digest.load(userInitiated = false)
-            for (topic in groups.flatMap { it.entries }.map { it.topicId }.distinct()) digest
-                .preview(
-                    topic,
-                )
+            try {
+                for (topic in groups.flatMap { it.entries }.map { it.topicId }.distinct()) digest
+                    .preview(topic)
+            } finally {
+                digest.flushPreviews()
+            }
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.AtomicFile
 import android.util.Log
+import com.ketch.Status
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
@@ -27,7 +28,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -146,26 +145,37 @@ internal constructor(
     @OptIn(FlowPreview::class)
     suspend fun observeFiles() {
         try {
-            coroutineScope {
-                launch {
-                    controller.events.collect {
-                        val transfers = controller.active()
-                        mutableState.update { previous -> previous.copy(transfers = transfers) }
+            var previous: Map<Int, Pair<Status, Long>>? = null
+            val changes =
+                controller.events
+                    .map { tasks ->
+                        val signature = tasks.associate { it.id to (it.status to it.total) }
+                        if (previous == signature && tasks.isNotEmpty()) {
+                            withContext(ioDispatcher) {
+                                refreshLock.withLock {
+                                    val measured =
+                                        state.value.transfers.map { transfer ->
+                                            if (transfer.state != TransferState.RUNNING) transfer
+                                            else
+                                                transfer.copy(
+                                                    downloadedBytes =
+                                                        transfer.paths.sumOf {
+                                                            transferBytes(File(it))
+                                                        },
+                                                )
+                                        }
+                                    mutableState.update { it.copy(transfers = measured) }
+                                }
+                            }
+                        }
+                        previous = signature
+                        signature
                     }
-                }
-                merge(
-                        storage.changes(ioDispatcher),
-                        controller.events
-                            .map { tasks -> tasks.map { it.id to it.status } }
-                            .distinctUntilChanged()
-                            .map {},
-                        controller.groupEvents.map {},
-                    )
-                    .debounce(
-                        AppPolicy.FILE_EVENT_DEBOUNCE_MILLIS.milliseconds,
-                    )
-                    .collect { refresh() }
-            }
+                    .distinctUntilChanged()
+                    .map {}
+            merge(storage.changes(ioDispatcher), changes, controller.groupEvents.map {})
+                .debounce(AppPolicy.FILE_EVENT_DEBOUNCE_MILLIS.milliseconds)
+                .collect { refresh() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: IOException) {

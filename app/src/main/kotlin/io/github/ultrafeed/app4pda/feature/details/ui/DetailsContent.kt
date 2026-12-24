@@ -201,6 +201,8 @@ internal fun DetailsDownloadDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(file.details)
+                if (file.market || file.ruStore)
+                    Text(file.version.ifBlank { file.versionCode.toString() })
                 if (file.market) Text(stringResource(R.string.play_anonymous))
                 if (!file.market && !file.ruStore && !data.loggedIn)
                     Text(stringResource(R.string.warning_download_no_login))

@@ -1,10 +1,10 @@
 package io.github.ultrafeed.app4pda.feature.installed.ui
 
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.ForumApp
+import io.github.ultrafeed.app4pda.data.preferences.InstalledSort
 import io.github.ultrafeed.app4pda.feature.installed.AppSection
-import io.github.ultrafeed.app4pda.feature.installed.ForumApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
-import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
 import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.CoreMatchers.sameInstance
 import org.hamcrest.MatcherAssert.assertThat

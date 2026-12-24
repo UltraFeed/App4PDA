@@ -25,10 +25,12 @@ import io.github.ultrafeed.app4pda.core.images.ImageOrigin
 import io.github.ultrafeed.app4pda.core.packages.PackageInspector
 import io.github.ultrafeed.app4pda.data.forum.ForumPostLink
 import io.github.ultrafeed.app4pda.data.forum.ForumUrls
+import io.github.ultrafeed.app4pda.feature.details.AppLinks
+import io.github.ultrafeed.app4pda.feature.details.DetailsFile
 import io.github.ultrafeed.app4pda.feature.details.DetailsTab
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadController
+import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadSubmissions
 import io.github.ultrafeed.app4pda.feature.installed.data.InstalledAppsRepository
-import io.github.ultrafeed.app4pda.feature.lookup.data.AppLinks
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -86,9 +88,7 @@ internal fun DetailsDestination(
             { origin, images, page ->
                 onOpen(AppDestination.Gallery(images, origin, page))
             },
-            { file ->
-                downloadsController.submissions.submit(file, ui.data?.packageName.orEmpty())
-            },
+            downloadsController.submissions::submit,
             { model.consumeResult(DetailsResult.ERROR) },
             model::retryError,
             onFileConsumed = { model.consumeResult(DetailsResult.FILE) },
@@ -195,4 +195,10 @@ private fun performDetailsAction(
         DetailsAction.UNLINK -> linkedPackage?.let { model.binding(it, DetailsBinding.UNLINK) }
         DetailsAction.DEBUG -> onDiagnostics()
     }
+}
+
+private fun DownloadSubmissions.submit(file: DetailsFile) {
+    if (file.market || file.ruStore)
+        submitStore(file.packageName, file.versionCode, ruStore = file.ruStore)
+    else submitForum(file.url, file.name, file.topicId, file.postId)
 }

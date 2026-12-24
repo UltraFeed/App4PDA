@@ -58,6 +58,13 @@ class ForumApiException(
         get() = statusCode
 }
 
+internal val ForumApiException.stopsPreviewChain: Boolean
+    get() =
+        reason == ForumFailure.PAUSED ||
+            reason == ForumFailure.VERIFICATION_REQUIRED ||
+            statusCode == HttpStatusCode.TooManyRequests.value ||
+            (retryAfterMillis ?: 0) > 0
+
 data class ForumTopicResult(
     val info: ForumInfo,
     val diagnostics: List<ForumParseDiagnostic>,
@@ -158,9 +165,15 @@ internal constructor(
         return created
     }
 
+    internal suspend fun confirmVerification(url: String) {
+        transports.requests.execute(true, url) {
+            readForumPageResponse(url, false, settings.awaitReady(), emptyMap())
+        }
+    }
+
     suspend fun loadListing(url: String, userInitiated: Boolean = true): String =
         withContext(ioDispatcher) {
-            transports.requests.execute(userInitiated, url) {
+            transports.requests.page(settings, userInitiated, url) {
                 decodePage(
                     readForumPageResponse(
                         url,
@@ -184,8 +197,6 @@ internal constructor(
                     else cached
                 } catch (failure: ForumApiException) {
                     if (!failure.topicMissing) throw failure
-                    cache.removeTopic(topicId)
-                    forumData.deleteSnapshot(topicId)
                     return@withContext ForumTopicPreviewResult.Missing
                 }
             ForumTopicPreviewResult.Found(
@@ -222,7 +233,7 @@ internal constructor(
                 try {
                     requireSearchSession(snapshot, settings.current)
                     result =
-                        transports.requests.execute(userInitiated, url) {
+                        transports.requests.page(settings, userInitiated, url) {
                             val account =
                                 settings.current.forumAccounts().firstOrNull {
                                     it.id == snapshot.session.userId
@@ -288,7 +299,7 @@ internal constructor(
                 else -> rules.rules["forum_url_show_topic"].replace("%topic_id%", "$topicId")
             }
         val response =
-            transports.requests.execute(userInitiated, url) {
+            transports.requests.page(settings, userInitiated, url) {
                 readForumPageResponse(
                     url,
                     topic = true,
@@ -359,25 +370,7 @@ internal constructor(
                 forumHttpEvent(context, target, hop, session)
             }
         currentCoroutineContext().ensureActive()
-        try {
-            context.validateForumResponse(response, validators)
-        } catch (failure: ForumApiException) {
-            if (
-                failure.reason != ForumFailure.VERIFICATION_REQUIRED ||
-                    !ForumVerification.verify(target)
-            )
-                throw failure
-            val verifiedHeaders = headers.toMutableMap()
-            verifiedHeaders["Cookie"] =
-                listOfNotNull(cookies.takeIf(String::isNotEmpty), ForumVerification.clearance)
-                    .joinToString("; ")
-            val verified =
-                transports.pages.fetchForumResponse(target, verifiedHeaders) { hop, session ->
-                    forumHttpEvent(context, target, hop, session)
-                }
-            context.validateForumResponse(verified, validators)
-            return verified
-        }
+        context.validateForumResponse(response, validators)
         return response
     }
 

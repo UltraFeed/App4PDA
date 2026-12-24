@@ -1,5 +1,6 @@
 package io.github.ultrafeed.app4pda.feature.gallery
 
+import io.github.ultrafeed.app4pda.data.forum.ScreenshotInfo
 import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.CoreMatchers.nullValue
 import org.hamcrest.MatcherAssert.assertThat

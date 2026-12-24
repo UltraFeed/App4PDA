@@ -1,7 +1,8 @@
-package io.github.ultrafeed.app4pda.feature.recent.data
+package io.github.ultrafeed.app4pda.data.digest
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.images.AppImageSource
 import io.github.ultrafeed.app4pda.core.images.AppImages
@@ -12,12 +13,14 @@ import io.github.ultrafeed.app4pda.data.forum.ForumApiClient
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicPreview
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicPreviewResult
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -96,6 +99,15 @@ class ForumDigest(
         if (selected.issues.isNotEmpty()) mutableContent.value = selected
         selected.groups
     }
+
+    internal suspend fun flushPreviews() =
+        withContext(NonCancellable) {
+            try {
+                cache.flush()
+            } catch (failure: IOException) {
+                Log.w("ForumDigest", "Could not persist previews", failure)
+            }
+        }
 
     suspend fun preview(topic: Int): ForumTopicPreview? = request {
         val revision = generation.get()

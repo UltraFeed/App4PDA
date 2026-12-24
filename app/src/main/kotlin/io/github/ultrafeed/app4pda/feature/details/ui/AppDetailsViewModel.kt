@@ -304,7 +304,6 @@ class AppDetailsViewModel(
                 data.topicId,
                 0,
                 url,
-                false,
             )
         mutableState.value =
             mutableState.value.copy(

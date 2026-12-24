@@ -10,6 +10,7 @@ import com.aurora.gplayapi.model.ItemFields
 import com.aurora.gplayapi.model.Restriction
 import io.github.ultrafeed.app4pda.core.network.SharedRequests
 import io.github.ultrafeed.app4pda.core.network.SourceHttpException
+import io.github.ultrafeed.app4pda.core.network.StoreReleaseChanged
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -81,34 +82,41 @@ internal constructor(
     ): PlayAppDetails {
         val revision = pageCache.revision()
         return try {
-            val requested =
-                request(locale) { client ->
-                    client.apps.details(packageName, ItemFields.FULL).toPlayDetails()
-                }
+            val requested = requestDetails(packageName, locale)
             val details =
                 if (locale.language != "en" && requested.description.isBlank()) {
-                    englishDescription(requested, revision)
+                    englishDescription(requested, revision, locale)
                 } else requested
-            pageCache.save(details, locale.toLanguageTag(), revision)
+            if (
+                requestLocale() != locale ||
+                    !pageCache.save(details, locale.toLanguageTag(), revision)
+            )
+                throw PlaySourceException.Unavailable("Obsolete Play response")
             details
         } catch (failure: PlaySourceException.NotFound) {
-            pageCache.remove(packageName)
-            throw failure
+            throw if (requestLocale() == locale && pageCache.remove(packageName, revision)) failure
+            else PlaySourceException.Unavailable("Obsolete Play response")
         }
     }
+
+    // The single-item overload turns an empty successful response into NotFound.
+    private suspend fun requestDetails(packageName: String, locale: Locale): PlayAppDetails =
+        request(locale) { client ->
+            client.apps
+                .details(listOf(packageName), ItemFields.FULL)
+                .singleOrNull { it.packageName == packageName }
+                ?.toPlayDetails()
+                ?: throw PlaySourceException.Unavailable("Missing Google Play item")
+        }
 
     private suspend fun englishDescription(
         requested: PlayAppDetails,
         revision: Long,
+        locale: Locale,
     ): PlayAppDetails =
         try {
-            val english =
-                request(Locale.ENGLISH) { client ->
-                    client.apps
-                        .details(requested.release.packageName, ItemFields.FULL)
-                        .toPlayDetails()
-                }
-            pageCache.save(english, "en", revision)
+            val english = requestDetails(requested.release.packageName, Locale.ENGLISH)
+            if (requestLocale() == locale) pageCache.save(english, "en", revision)
             requested.copy(description = english.description, changes = english.changes)
         } catch (failure: IOException) {
             Log.w("GooglePlay", "English description unavailable", failure)
@@ -130,17 +138,23 @@ internal constructor(
 
     private suspend fun fetchVersions(packages: List<String>, locale: Locale): MarketBatch {
         val revision = pageCache.revision()
+        val startedAt = System.currentTimeMillis()
+        val unresolved = mutableSetOf<String>()
         val items = mutableListOf<PlayAppDetails>()
         val errors = mutableListOf<String>()
         var failure: Exception? = null
-        for (chunk in packages.distinct().chunked(DETAILS_BATCH_SIZE)) {
+        for (chunk in packages.chunked(DETAILS_BATCH_SIZE)) {
             try {
                 val found =
                     request(locale) { client ->
                         client.apps.details(chunk, ItemFields.FULL).map(App::toPlayDetails)
                     }
-                found.forEach { pageCache.save(it, locale.toLanguageTag(), revision) }
-                items += found
+                requireCurrentLanguage(locale)
+                val matched = found.filter { it.release.packageName in chunk }
+                unresolved += chunk - matched.map { it.release.packageName }.toSet()
+                for (item in matched) {
+                    if (pageCache.save(item, locale.toLanguageTag(), revision)) items += item
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: PlaySourceException.RateLimited) {
@@ -155,11 +169,9 @@ internal constructor(
                 errors += error.message ?: "Google Play unavailable"
             }
         }
-        return MarketBatch(items, errors, failure = failure)
+        requireCurrentLanguage(locale)
+        return MarketBatch(items, errors, unresolved, startedAt, failure)
     }
-
-    suspend fun downloads(packageName: String): List<PlayDownloadFile> =
-        prepareDelivery(packageName).files
 
     suspend fun prepareDelivery(packageName: String): PlayDelivery {
         val locale = requestLocale()
@@ -177,6 +189,10 @@ internal constructor(
             }
         return delivery.toPlayDelivery(app.release)
     }
+}
+
+private fun GooglePlayRepository.requireCurrentLanguage(locale: Locale) {
+    if (requestLocale() != locale) throw CancellationException("Play language changed")
 }
 
 // Bound a single Play details batch while retaining per-package outcomes.
@@ -198,8 +214,7 @@ internal fun App.toPlayDetails() =
 internal fun Delivery.toPlayDelivery(release: PlayRelease): PlayDelivery {
     val problem =
         when {
-            versionCode != 0L && versionCode != release.versionCode ->
-                "Google Play served a different release"
+            versionCode != 0L && versionCode != release.versionCode -> throw StoreReleaseChanged()
             encryption != null -> "Google Play delivery needs unsupported encryption"
             files.none { it.type == AppFile.Type.BASE } -> "Google Play delivery has no base APK"
             else -> null

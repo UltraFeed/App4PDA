@@ -7,8 +7,8 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import io.github.ultrafeed.app4pda.data.forum.ForumUrls
 import io.github.ultrafeed.app4pda.data.forum.forumUserAgent
-import io.github.ultrafeed.app4pda.feature.auth.ForumCaptcha
 import java.io.File
+import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -66,25 +66,25 @@ internal fun imageRequest(
 /** Captcha cookies are scoped by Set-Cookie; CF browser cookies never enter Coil. */
 internal fun captchaImageRequest(
     context: Context,
-    captcha: ForumCaptcha,
+    imageUrl: String,
+    imageCookies: List<Cookie>,
 ): ImageRequest {
-    val url = requireNotNull(captcha.imageUrl).toHttpUrlOrNull()
+    val url = imageUrl.toHttpUrlOrNull()
     val headers = NetworkHeaders.Builder().set("User-Agent", forumUserAgent(context))
     if (
         url?.isHttps == true &&
             url.host == ForumUrls.HOST &&
             url.port == HttpUrl.defaultPort("https")
     ) {
-        val cookies =
-            captcha.imageCookies.filter {
-                it.expiresAt > System.currentTimeMillis() && it.matches(url)
-            }
+        val cookies = imageCookies.filter {
+            it.expiresAt > System.currentTimeMillis() && it.matches(url)
+        }
         if (cookies.isNotEmpty())
             headers["Cookie"] = cookies.joinToString("; ") { "${it.name}=${it.value}" }
     }
     return imageRequest(
             context,
-            AppImageSource.Url(requireNotNull(captcha.imageUrl), ImageOrigin.FORUM),
+            AppImageSource.Url(imageUrl, ImageOrigin.FORUM),
             cacheEnabled = false,
         )
         .newBuilder()

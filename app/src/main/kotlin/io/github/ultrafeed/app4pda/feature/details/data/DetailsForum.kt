@@ -6,7 +6,6 @@ import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
 import io.github.ultrafeed.app4pda.data.database.TopicSummary
-import io.github.ultrafeed.app4pda.data.database.toApp
 import io.github.ultrafeed.app4pda.data.forum.ForumApiClient
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumCache
@@ -16,6 +15,7 @@ import io.github.ultrafeed.app4pda.data.forum.ForumTopicResult
 import io.github.ultrafeed.app4pda.data.forum.readTopic
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
 import io.github.ultrafeed.app4pda.feature.installed.data.InstalledAppsStore
+import io.github.ultrafeed.app4pda.feature.installed.data.toApp
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds

@@ -1,4 +1,4 @@
-package io.github.ultrafeed.app4pda.feature.recent.data
+package io.github.ultrafeed.app4pda.data.digest
 
 import io.github.ultrafeed.app4pda.data.forum.ForumListing
 import io.github.ultrafeed.app4pda.data.forum.ForumUrls

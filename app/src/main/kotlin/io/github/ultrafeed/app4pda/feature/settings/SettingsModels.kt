@@ -51,7 +51,6 @@ enum class SettingId(val storageKey: String) {
     ),
     UI_THEME_COLOR("ui_theme_color"),
     UI_ANIMATION("ui_animation"),
-    VERSION_CODE_CHECK("version_code_check"),
     RUSTORE_CHECK_VER(
         "rustore_check_ver",
     ),

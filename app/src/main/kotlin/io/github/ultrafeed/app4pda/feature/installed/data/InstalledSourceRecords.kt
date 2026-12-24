@@ -4,13 +4,13 @@ import androidx.room.withTransaction
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
 import io.github.ultrafeed.app4pda.data.database.InstalledRecord
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
+import io.github.ultrafeed.app4pda.data.database.SourceDiscovery
 import io.github.ultrafeed.app4pda.data.database.toCacheRecord
 import io.github.ultrafeed.app4pda.data.forum.ForumInfo
 import io.github.ultrafeed.app4pda.data.googleplay.MarketBatch
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreDetails
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
-import io.github.ultrafeed.app4pda.feature.installed.SourceDiscovery
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -31,6 +31,20 @@ internal class InstalledSourceRecords(
         info: ForumInfo,
         confirmPackage: Boolean,
     ): Boolean = transaction { writeForum(expected, info, confirmPackage) }
+
+    internal suspend fun recordMissingTopic(expected: InstalledRecord) = transaction {
+        val current = users.installed(expected.key) ?: return@transaction
+        if (
+            current.sameBinding(expected) &&
+                !current.preferences.hidden &&
+                !current.preferences.ignoreForum
+        ) {
+            // This timestamp schedules the next check; it does not refresh the topic cache.
+            users.saveInstalled(
+                current.copy(forum = current.forum.copy(fetchedAt = System.currentTimeMillis())),
+            )
+        }
+    }
 
     internal suspend fun markBindingSearch(expected: InstalledRecord) = transaction {
         val current = users.installed(expected.key) ?: return@transaction
@@ -84,18 +98,21 @@ internal class InstalledSourceRecords(
             currentCoroutineContext().ensureActive()
             if (!settings.current.isGooglePlayCheckEnabled) return@transaction
             val now = System.currentTimeMillis()
-            for (name in batch.unavailablePackages) {
+            for (name in batch.unresolved) {
                 val old = matchingPackage(name, requested) ?: continue
-                users.saveInstalled(old.copy(playDiscovery = SourceDiscovery(checkedAt = now)))
-                users.deletePlayCache(old.packageName)
+                if (old.playDiscovery.checkedAt <= batch.startedAt)
+                    users.saveInstalled(
+                        old.copy(playDiscovery = old.playDiscovery.copy(checkedAt = now)),
+                    )
             }
             for ((release) in batch.items) {
                 currentCoroutineContext().ensureActive()
                 val old =
                     matchingPackage(
-                        release.packageName,
-                        requested,
-                    ) ?: continue
+                            release.packageName,
+                            requested,
+                        )
+                        ?.takeIf { it.playDiscovery.checkedAt < batch.startedAt } ?: continue
                 users.saveInstalled(old.copy(playDiscovery = SourceDiscovery(true, now)))
                 users.savePlayCache(
                     release.toCacheRecord(),

@@ -1,4 +1,4 @@
-package io.github.ultrafeed.app4pda.feature.reports.data
+package io.github.ultrafeed.app4pda.data.reports
 
 import android.util.AtomicFile
 import androidx.core.util.writeBytes

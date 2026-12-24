@@ -42,14 +42,18 @@ data class PlayDownloadFile(
     val type: PlayFileType,
     val sha256: String,
     val sha1: String,
-)
+) {
+    val checksum: String
+        get() = sha256.ifBlank { sha1 }
+}
 
 data class PlaySourceStatus(val connected: Boolean = false, val problem: String? = null)
 
 data class MarketBatch(
     val items: List<PlayAppDetails>,
     val errors: List<String> = emptyList(),
-    val unavailablePackages: Set<String> = emptySet(),
+    val unresolved: Set<String> = emptySet(),
+    val startedAt: Long = System.currentTimeMillis(),
     val failure: Throwable? = null,
 )
 

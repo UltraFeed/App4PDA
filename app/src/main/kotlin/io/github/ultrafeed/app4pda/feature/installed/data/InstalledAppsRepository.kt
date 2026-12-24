@@ -15,6 +15,7 @@ import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreRepository
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
+import io.github.ultrafeed.app4pda.feature.installed.InstalledAppList
 import io.github.ultrafeed.app4pda.feature.installed.InstalledAppsState
 import io.github.ultrafeed.app4pda.feature.installed.UpdateSource
 import io.ktor.http.HttpStatusCode
@@ -37,8 +38,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -90,6 +93,21 @@ internal constructor(
 
     init {
         scope.launch {
+            mutableState
+                .map { it.errors[UpdateSource.FORUM] }
+                .distinctUntilChanged()
+                .collectLatest { problem ->
+                    if (problem?.localDeferral == true) {
+                        localDatabase.forum().observeQueueState().first { it?.retryAt == 0L }
+                        mutableState.update { current ->
+                            if (current.errors[UpdateSource.FORUM] === problem)
+                                current.copy(errors = current.errors - UpdateSource.FORUM)
+                            else current
+                        }
+                    }
+                }
+        }
+        scope.launch {
             combine(
                     users.observeInstalled().distinctUntilChanged(),
                     settings.changes
@@ -102,16 +120,11 @@ internal constructor(
                 }
                 .catch { reportFailure(UpdateSource.OPERATION, it) }
                 .collect { apps ->
+                    val snapshot = InstalledAppList(apps)
                     mutableState.update {
                         it.copy(
-                            apps = apps,
+                            snapshot = snapshot,
                             initialized = true,
-                            unavailableOnPlay =
-                                apps
-                                    .filter { app ->
-                                        app.playDiscovery.checkedAt > 0 && !app.playDiscovery.found
-                                    }
-                                    .mapTo(hashSetOf()) { app -> app.packageName },
                         )
                     }
                 }
@@ -289,8 +302,9 @@ internal constructor(
         private suspend fun checkForum(requested: List<InstalledApp>) {
             for ((index, app) in requested.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                if (users.installed(app.key)?.preferences?.hidden == false) {
-                    if (!checkTopic(app)) break
+                val preferences = users.installed(app.key)?.preferences
+                if (preferences?.hidden == false) {
+                    if (!preferences.ignoreForum && !checkTopic(app)) break
                     currentCoroutineContext().ensureActive()
                     advance(index + 1)
                 }
@@ -298,32 +312,31 @@ internal constructor(
         }
 
         private suspend fun checkTopic(app: InstalledApp): Boolean {
-            return users.installed(app.key)?.preferences?.ignoreForum != false ||
-                try {
-                    when {
-                        app.forum.topicId > 0 -> {
-                            if (
-                                UpdateSource.FORUM in forceSources ||
-                                    System.currentTimeMillis() - app.forum.fetchedAt >
-                                        AppPolicy.LINKED_TOPIC_INTERVAL_MILLIS
+            return try {
+                when {
+                    app.forum.topicId > 0 -> {
+                        if (
+                            UpdateSource.FORUM in forceSources ||
+                                System.currentTimeMillis() - app.forum.fetchedAt >
+                                    AppPolicy.LINKED_TOPIC_INTERVAL_MILLIS
+                        )
+                            sources.forum.refreshLinked(
+                                app.key,
+                                app.forum.topicId,
                             )
-                                sources.forum.refreshLinked(
-                                    app.key,
-                                    app.forum.topicId,
-                                )
-                        }
-
-                        automaticBindings && !app.bindingSearchCompleted ->
-                            sources.forum.discover(app.key)
                     }
-                    true
-                } catch (failure: IOException) {
-                    forumFailed(failure)
-                } catch (failure: IllegalStateException) {
-                    forumFailed(failure)
-                } catch (failure: IllegalArgumentException) {
-                    forumFailed(failure)
+
+                    automaticBindings && !app.bindingSearchCompleted ->
+                        sources.forum.discover(app.key)
                 }
+                true
+            } catch (failure: IOException) {
+                forumFailed(failure)
+            } catch (failure: IllegalStateException) {
+                forumFailed(failure)
+            } catch (failure: IllegalArgumentException) {
+                forumFailed(failure)
+            }
         }
 
         private suspend fun forumFailed(failure: Exception): Boolean {

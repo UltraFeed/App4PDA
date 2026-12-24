@@ -1,4 +1,4 @@
-package io.github.ultrafeed.app4pda.feature.downloads.data
+package io.github.ultrafeed.app4pda.data.forum
 
 import java.net.URLDecoder
 import java.nio.charset.Charset

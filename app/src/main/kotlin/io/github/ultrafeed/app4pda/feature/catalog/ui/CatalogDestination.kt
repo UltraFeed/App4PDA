@@ -24,8 +24,8 @@ import io.github.ultrafeed.app4pda.core.ui.components.SectionSwitches
 import io.github.ultrafeed.app4pda.core.ui.theme.AppLayout
 import io.github.ultrafeed.app4pda.core.ui.theme.LocalAppAnimations
 import io.github.ultrafeed.app4pda.data.forum.ForumSections
+import io.github.ultrafeed.app4pda.data.preferences.CatalogSort
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogQuery
-import io.github.ultrafeed.app4pda.feature.catalog.CatalogSort
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogUiState
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledCardAppearance
@@ -225,7 +225,7 @@ private fun CatalogResults(
             )
         },
         installedCards = apps,
-        onVisibleTopics = model::visibleTopics,
+        onDismissError = model::dismissError,
         cardAppearance = cardAppearance,
         onCategory = { category ->
             onOpen(

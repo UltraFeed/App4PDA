@@ -14,13 +14,19 @@ import io.github.ultrafeed.app4pda.data.forum.isForumHost
 import io.github.ultrafeed.app4pda.data.forum.validateForumResponse
 import io.github.ultrafeed.app4pda.data.googleplay.GooglePlayRepository
 import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadFile
+import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadGroup
 import io.github.ultrafeed.app4pda.data.googleplay.PlayFileType
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreRepository
-import io.github.ultrafeed.app4pda.feature.details.DetailsFile
-import io.github.ultrafeed.app4pda.feature.details.PreparedDownload
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+
+internal class StoreDelivery(
+    val packageName: String,
+    val version: Long,
+    val files: List<PlayDownloadFile>,
+    val source: String,
+)
 
 /** Renew only the originally selected store version and part, never a newer replacement. */
 class DownloadLocator(
@@ -31,58 +37,76 @@ class DownloadLocator(
     private val pages: io.ktor.client.HttpClient,
     private val requests: ForumRequests,
 ) {
-    internal suspend fun prepare(file: DetailsFile, pack: String): List<PreparedDownload> {
-        return if (file.ruStore) {
-            val installed =
-                try {
-                    context.packageManager.getPackageInfo(pack, 0)
-                    true
-                } catch (_: PackageManager.NameNotFoundException) {
-                    false
-                }
-            val (info, parts) =
-                ruStore.download(
-                    pack,
-                    context.resources.displayMetrics.densityDpi,
-                    !installed,
-                )
-            parts.mapIndexed { index, part ->
-                val apk =
-                    PlayDownloadFile(
-                        "part-$index.apk",
-                        part.url,
-                        part.size,
-                        PlayFileType.APK,
-                        part.hash,
-                        "",
-                    )
-                PreparedDownload(
-                    part.url,
-                    apk.name,
-                    0,
-                    0,
-                    info.packageName,
-                    info.versionCode,
-                    apk,
-                    "rustore",
-                )
-            }
-        } else if (file.market) {
-            val delivery = play.prepareDelivery(pack)
-            delivery.files.map { part ->
-                PreparedDownload(
-                    part.url,
-                    part.name,
-                    0,
-                    0,
-                    delivery.release.packageName,
-                    delivery.release.versionCode,
-                    part,
-                )
-            }
+    internal suspend fun requireForumSession() {
+        check(settings.awaitReady().session.authenticated) { "Forum sign-in required" }
+    }
+
+    internal suspend fun refreshRelease(pack: String, ruStoreSource: Boolean): StorePrompt =
+        if (ruStoreSource) {
+            val info = ruStore.details(pack, refresh = true)
+            StorePrompt(pack, true, info.versionCode, info.versionName)
         } else {
-            check(settings.awaitReady().session.authenticated) { "Forum sign-in required" }
-            listOf(PreparedDownload(file.url, file.name, file.topicId, file.postId))
+            val app = play.details(pack)
+            StorePrompt(pack, false, app.release.versionCode, app.release.versionName)
+        }
+
+    internal suspend fun prepareStore(pack: String, fromRuStore: Boolean): StoreDelivery {
+        if (!fromRuStore) {
+            val delivery = play.prepareDelivery(pack)
+            return StoreDelivery(
+                delivery.release.packageName,
+                delivery.release.versionCode,
+                delivery.files,
+                "play",
+            )
+        }
+
+        val installed =
+            try {
+                context.packageManager.getPackageInfo(pack, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        val (info, parts) =
+            ruStore.download(
+                pack,
+                context.resources.displayMetrics.densityDpi,
+                !installed,
+            )
+        val files = parts.mapIndexed { index, part ->
+            PlayDownloadFile(
+                "part-$index.apk",
+                part.url,
+                part.size,
+                PlayFileType.APK,
+                part.hash,
+                "",
+            )
+        }
+        return StoreDelivery(info.packageName, info.versionCode, files, "rustore")
+    }
+
+    internal suspend fun renewGroup(group: PlayDownloadGroup): List<PlayDownloadFile> {
+        val delivery = prepareStore(group.packageName, group.isRuStore)
+        check(
+            delivery.version == group.versionCode &&
+                delivery.packageName == group.packageName &&
+                delivery.files.size == group.files.size,
+        ) {
+            "Selected delivery changed"
+        }
+        val remaining = delivery.files.toMutableList()
+        return group.files.map { part ->
+            val match =
+                remaining.firstOrNull {
+                    it.type == part.type &&
+                        (part.size <= 0 || it.size == part.size) &&
+                        (part.checksum.isBlank() || part.checksum == it.checksum) &&
+                        ((group.isRuStore && part.checksum.isNotBlank()) || it.name == part.name)
+                } ?: error("Selected part changed")
+            remaining.remove(match)
+            part.copy(url = match.url)
         }
     }
 
@@ -99,8 +123,7 @@ class DownloadLocator(
                 delivery.files
                     .firstOrNull {
                         it.name == row.partName &&
-                            (row.checksum.isBlank() ||
-                                it.sha256.ifBlank { it.sha1 } == row.checksum)
+                            (row.checksum.isBlank() || it.checksum == row.checksum)
                     }
                     ?.url ?: error("Selected part missing")
             }

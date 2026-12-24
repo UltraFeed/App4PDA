@@ -70,7 +70,6 @@ internal class AttachmentViewModel(
                     file.downloadUrl,
                     file.fileName,
                     file.topicId,
-                    file.postId,
                 )
                 accepted = true
                 currentCoroutineContext().ensureActive()

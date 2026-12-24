@@ -8,6 +8,7 @@ import io.github.ultrafeed.app4pda.core.network.HttpStatusFailure
 import io.github.ultrafeed.app4pda.core.network.SharedRequests
 import io.github.ultrafeed.app4pda.core.network.SourceHttpException
 import io.github.ultrafeed.app4pda.core.network.SourceRateLimited
+import io.github.ultrafeed.app4pda.core.network.StoreReleaseChanged
 import io.github.ultrafeed.app4pda.core.network.retryAfterMillis
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
 import io.github.ultrafeed.app4pda.data.database.RuStoreCacheRecord
@@ -56,11 +57,23 @@ data class RuStoreDetails(
 
 @Serializable data class RuStoreMedia(val fileUrl: String, val ordinal: Int, val type: String)
 
+private fun requireStorePackage(pack: String) {
+    require(pack.isNotBlank() && '/' !in pack)
+    // Package lookup rejects single-segment system identifiers with HTTP 400.
+    // They cannot have a store entry; do not abort the remaining installed packages.
+    if ('.' !in pack) throw RuStoreUnavailable()
+}
+
 @Serializable private data class DetailsResponse(val code: String, val body: RuStoreDetails? = null)
 
 @Serializable data class RuStoreDownload(val url: String, val size: Long, val hash: String = "")
 
-@Serializable private data class DownloadResponse(val downloadUrls: List<RuStoreDownload>)
+@Serializable
+private data class DownloadResponse(
+    val appId: Int,
+    val versionCode: Long,
+    val downloadUrls: List<RuStoreDownload>,
+)
 
 @Serializable
 private data class DownloadRequest(
@@ -209,66 +222,49 @@ class RuStoreRepository(
         return info
     }
 
-    private fun requireStorePackage(pack: String) {
-        require(pack.isNotBlank() && '/' !in pack)
-        // Package lookup rejects single-segment system identifiers with HTTP 400.
-        // They cannot have a store entry; do not abort the remaining installed packages.
-        if ('.' !in pack) throw RuStoreUnavailable()
-    }
-
     suspend fun download(
         pack: String,
         density: Int,
         firstInstall: Boolean,
     ): Pair<RuStoreDetails, List<RuStoreDownload>> {
         val info = details(pack, refresh = true)
-        val body =
-            json.encodeToString(
-                DownloadRequest(
-                    info.appId,
-                    firstInstall,
-                    density,
-                    Build.VERSION.SDK_INT,
-                    Build.SUPPORTED_ABIS.toList(),
-                    true,
-                ),
+        val requestData =
+            DownloadRequest(
+                info.appId,
+                firstInstall,
+                density,
+                Build.VERSION.SDK_INT,
+                Build.SUPPORTED_ABIS.toList(),
+                true,
             )
-        var result =
-            json.decodeFromString<DownloadResponse>(
-                request(
-                    Request.Builder()
-                        .url("https://backapi.rustore.ru/v3/showcase/apps/download-link")
-                        .post(body.toRequestBody("application/json".toMediaType())),
-                ),
-            )
-        if (result.downloadUrls.isEmpty()) {
-            result =
-                json.decodeFromString<DownloadResponse>(
-                    request(
-                        Request.Builder()
-                            .url("https://backapi.rustore.ru/v3/showcase/apps/download-link")
-                            .post(
-                                json
-                                    .encodeToString(
-                                        DownloadRequest(
-                                            info.appId,
-                                            firstInstall,
-                                            density,
-                                            Build.VERSION.SDK_INT,
-                                            Build.SUPPORTED_ABIS.toList(),
-                                            false,
-                                        ),
-                                    )
-                                    .toRequestBody("application/json".toMediaType()),
-                            ),
-                    ),
-                )
-        }
+        val first = downloadLinks(info, requestData)
+        val result =
+            if (first.downloadUrls.isEmpty())
+                downloadLinks(info, requestData.copy(withoutSplits = false))
+            else first
         check(result.downloadUrls.isNotEmpty()) { "RuStore: empty delivery" }
         result.downloadUrls.forEach {
             check(it.url.toHttpUrl().isHttps && it.size > 0) { "RuStore: invalid APK response" }
         }
         return info to result.downloadUrls
+    }
+
+    private suspend fun downloadLinks(
+        info: RuStoreDetails,
+        data: DownloadRequest,
+    ): DownloadResponse {
+        val body = json.encodeToString(data).toRequestBody("application/json".toMediaType())
+        val result =
+            json.decodeFromString<DownloadResponse>(
+                request(
+                    Request.Builder()
+                        .url("https://backapi.rustore.ru/v3/showcase/apps/download-link")
+                        .post(body),
+                ),
+            )
+        check(result.appId == info.appId) { "Unexpected RuStore app" }
+        if (result.versionCode != info.versionCode) throw StoreReleaseChanged()
+        return result
     }
 
     suspend fun cacheSize(): Long =

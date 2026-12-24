@@ -71,6 +71,7 @@ internal class DeliveryTransfers(
     suspend fun submit(group: PlayDownloadGroup, delivery: List<PlayDownloadFile>) = gate.withLock {
         if (group.files.all { runCatching { group.verify(it) }.isSuccess }) return@withLock
         val state = group.control()
+        check(state != DeliveryState.CORRUPT) { "Invalid delivery state" }
         if (
             jobs[group.directory.path]?.isActive == true ||
                 state == DeliveryState.PAUSED ||
@@ -121,10 +122,12 @@ internal class DeliveryTransfers(
     }
 
     private suspend fun prepare(group: PlayDownloadGroup, delivery: List<PlayDownloadFile>) {
+        var links = delivery
+        val tasks = engine.getAllDownloads().associateBy { it.tag }
         group.files.forEachIndexed { index, part ->
             currentCoroutineContext().ensureActive()
             if (runCatching { group.verify(part) }.isSuccess) return@forEachIndexed
-            val task = engine.getAllDownloads().firstOrNull { it.tag == group.file(part).path }
+            val task = tasks[group.file(part).path]
             if (task?.status == Status.PAUSED) {
                 engine.resumeTransfer(task.id)
                 return@forEachIndexed
@@ -134,18 +137,11 @@ internal class DeliveryTransfers(
                     task.status !in setOf(Status.FAILED, Status.CANCELLED, Status.SUCCESS)
             )
                 return@forEachIndexed
+            if (links.isEmpty()) links = controller.locator.renewGroup(group)
+            val fresh = links[index]
+            currentCoroutineContext().ensureActive()
             task?.let { engine.removeTransfer(it.id) }
             dao.downloadsForPath(group.file(part).path).forEach { dao.deleteDownload(it.url) }
-            val fresh =
-                delivery.getOrNull(index)?.takeIf { it.url.isNotBlank() }
-                    ?: part.copy(
-                        url =
-                            controller.locator.renew(
-                                group.retryRecord(index),
-                                controller.locator::publicUrl,
-                            ),
-                    )
-            currentCoroutineContext().ensureActive()
             controller.enqueue(
                 fresh.url,
                 group.file(fresh),
@@ -154,7 +150,7 @@ internal class DeliveryTransfers(
                 version = group.versionCode,
                 partIndex = index,
                 expectedBytes = fresh.size,
-                checksum = fresh.sha256.ifBlank { fresh.sha1 },
+                checksum = fresh.checksum,
                 partName = fresh.name,
             )
         }
@@ -167,12 +163,17 @@ internal class DeliveryTransfers(
             group.directory.canonicalFile.parentFile ==
                 File(storage.directory, ".play").canonicalFile,
         )
-        val cancelling =
-            group.control() == DeliveryState.CANCELLING || command == TransferCommand.CANCEL
+        val control = group.control()
+        if (
+            control == DeliveryState.CORRUPT &&
+                command !in setOf(TransferCommand.RETRY, TransferCommand.CANCEL)
+        )
+            return@withLock
+        val cancelling = control == DeliveryState.CANCELLING || command == TransferCommand.CANCEL
         if (
             cancelling &&
                 group.files.all { runCatching { group.verify(it) }.isSuccess } &&
-                group.control() != DeliveryState.CANCELLING
+                control !in setOf(DeliveryState.CANCELLING, DeliveryState.CORRUPT)
         )
             return@withLock
         val job = gate.withLock {
@@ -230,17 +231,22 @@ internal class DeliveryTransfers(
     suspend fun active(tasks: List<DownloadModel>): Pair<Set<Int>, List<ActiveDownload>> =
         gate.withLock {
             val grouped = mutableSetOf<Int>()
+            val byPath = tasks.groupBy { it.tag }
             val rows = dao.downloads().associateBy { it.path }
             val active =
                 deliveryGroups(storage).mapNotNull { group ->
-                    val members = tasks.filter { group.containsPath(it.tag) }
+                    val members = group.files.flatMap { byPath[group.file(it).path].orEmpty() }
                     grouped += members.map { it.id }
                     val control = group.control()
                     val complete =
                         group.files.all {
                             rows[group.file(it).path]?.status == TransferStatus.COMPLETE
                         }
-                    if (complete && control != DeliveryState.CANCELLING) return@mapNotNull null
+                    if (
+                        complete &&
+                            control !in setOf(DeliveryState.CANCELLING, DeliveryState.CORRUPT)
+                    )
+                        return@mapNotNull null
                     if (members.isEmpty() && control == null) return@mapNotNull null
                     val state =
                         if (group.directory.path in cancellations) TransferState.CANCELLING
@@ -256,10 +262,9 @@ internal class DeliveryTransfers(
                     val totals =
                         group.files.map { part ->
                             part.size.takeIf { it > 0 }
-                                ?: members
-                                    .firstOrNull { it.tag == group.file(part).path }
-                                    ?.total
-                                    ?.takeIf { it > 0 }
+                                ?: byPath[group.file(part).path]?.firstOrNull()?.total?.takeIf {
+                                    it > 0
+                                }
                         }
                     ActiveDownload(
                         TransferTarget.Group(group.directory.path),
@@ -267,6 +272,7 @@ internal class DeliveryTransfers(
                         state,
                         group.files.sumOf { transferBytes(group.file(it)) },
                         if (totals.any { it == null }) null else totals.sumOf { checkNotNull(it) },
+                        group.files.map { group.file(it).path },
                     )
                 }
             grouped to active
@@ -284,12 +290,19 @@ internal fun deliveryStatus(
     preparing: Boolean,
 ): TransferState =
     when {
+        control == DeliveryState.CORRUPT -> TransferState.CORRUPT
         control in setOf(DeliveryState.CANCELLING, DeliveryState.FAILED) -> TransferState.FAILED
         control == DeliveryState.PAUSED -> TransferState.PAUSED
         control == DeliveryState.PREPARING ->
             if (preparing) TransferState.QUEUED else TransferState.FAILED
         integrityFailure || members.any { it.status == Status.FAILED } -> TransferState.FAILED
+        else -> memberStatus(members)
+    }
+
+private fun memberStatus(members: List<DownloadModel>): TransferState =
+    when {
         members.any { it.status in setOf(Status.PROGRESS, Status.STARTED) } -> TransferState.RUNNING
+        members.any { it.status == Status.QUEUED } -> TransferState.QUEUED
         members.isNotEmpty() && members.all { it.status == Status.SUCCESS } -> TransferState.QUEUED
         members.any { it.status == Status.PAUSED } &&
             members.all { it.status in setOf(Status.PAUSED, Status.SUCCESS) } ->

@@ -4,8 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
 import io.github.ultrafeed.app4pda.app.navigation.AppDestination
+import io.github.ultrafeed.app4pda.feature.details.AppLinks
 import io.github.ultrafeed.app4pda.feature.installed.AppSection
-import io.github.ultrafeed.app4pda.feature.lookup.data.AppLinks
 import io.github.ultrafeed.app4pda.feature.settings.SettingsPage
 
 internal sealed interface IncomingCommand {

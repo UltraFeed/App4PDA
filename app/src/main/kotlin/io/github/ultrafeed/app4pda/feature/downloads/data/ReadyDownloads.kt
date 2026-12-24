@@ -7,6 +7,7 @@ import io.github.ultrafeed.app4pda.data.database.DownloadRecord
 import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadFile
 import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadGroup
 import io.github.ultrafeed.app4pda.data.googleplay.PlayFileType
+import io.github.ultrafeed.app4pda.data.googleplay.unwrapRuStoreApk
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadEntry
 import java.io.File
 import java.io.IOException
@@ -40,7 +41,7 @@ internal class ReadyDownloads {
             local +
                 deliveries
                     .filterNot { group ->
-                        group.control() == DeliveryState.CANCELLING ||
+                        group.control() in setOf(DeliveryState.CANCELLING, DeliveryState.CORRUPT) ||
                             group.files.any { group.file(it).path in partialPaths }
                     }
                     .flatMap { group -> groupEntries(context, packages, group, completed) }
@@ -63,19 +64,39 @@ internal class ReadyDownloads {
         file: File,
         record: DownloadRecord?,
         integrityVerified: Boolean = false,
+        ruStoreCache: File? = null,
     ): DownloadEntry? {
         val stamp = Stamp(file.length(), file.lastModified(), record)
         return try {
             files[file.path]?.takeIf { it.stamp == stamp }?.entry
                 ?: run {
                     if (!integrityVerified) record?.verify(file)
-                    readyFile(packages, file, record).also {
+                    val entry =
+                        if (ruStoreCache == null) readyFile(packages, file, record)
+                        else ruStoreMetadata(packages, file, record, ruStoreCache)
+                    entry.also {
                         files[file.path] = CachedFile(stamp, it)
                     }
                 }
         } catch (_: IllegalStateException) {
             files.remove(file.path)
             null
+        }
+    }
+
+    private fun ruStoreMetadata(
+        packages: PackageInspector,
+        file: File,
+        record: DownloadRecord?,
+        cache: File,
+    ): DownloadEntry {
+        val target = File.createTempFile("rustore-info-", ".apk", cache)
+        try {
+            val apk = unwrapRuStoreApk(file, target)
+            return readyFile(packages, apk, record)
+                .copy(path = file.path, fileName = file.name, totalBytes = file.length())
+        } finally {
+            target.delete()
         }
     }
 
@@ -102,7 +123,17 @@ internal class ReadyDownloads {
                 }
                 .sortedBy { (item, _) -> item.type != PlayFileType.BASE }
                 .mapNotNull { (_, file) ->
-                    cachedFile(packages, file, completed[file.path], integrityVerified = true)
+                    try {
+                        cachedFile(
+                            packages,
+                            file,
+                            completed[file.path],
+                            integrityVerified = true,
+                            ruStoreCache = if (group.isRuStore) context.cacheDir else null,
+                        )
+                    } catch (_: IOException) {
+                        null
+                    }
                 }
                 .firstOrNull { it.packageName == group.packageName && it.version.isNotBlank() }
         val entry =

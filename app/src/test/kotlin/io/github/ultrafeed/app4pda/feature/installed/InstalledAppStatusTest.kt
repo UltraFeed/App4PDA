@@ -1,6 +1,8 @@
 package io.github.ultrafeed.app4pda.feature.installed
 
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import io.github.ultrafeed.app4pda.data.database.ForumApp
 import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Test

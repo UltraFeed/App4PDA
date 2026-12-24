@@ -2,6 +2,7 @@ package io.github.ultrafeed.app4pda.feature.catalog
 
 import io.github.ultrafeed.app4pda.data.forum.ForumSearchSort
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicSearch
+import io.github.ultrafeed.app4pda.data.preferences.CatalogSort
 import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Test

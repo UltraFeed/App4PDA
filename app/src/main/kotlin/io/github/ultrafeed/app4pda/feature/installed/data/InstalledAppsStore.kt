@@ -3,15 +3,17 @@ package io.github.ultrafeed.app4pda.feature.installed.data
 import androidx.room.withTransaction
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import io.github.ultrafeed.app4pda.data.database.ForumApp
+import io.github.ultrafeed.app4pda.data.database.InstalledRecord
+import io.github.ultrafeed.app4pda.data.database.InstalledSnapshot
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
 import io.github.ultrafeed.app4pda.data.database.hide
-import io.github.ultrafeed.app4pda.data.database.toRecord
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
-import io.github.ultrafeed.app4pda.feature.installed.AppPreferences
 import io.github.ultrafeed.app4pda.feature.installed.AppPreferencesJson
-import io.github.ultrafeed.app4pda.feature.installed.ForumApp
+import io.github.ultrafeed.app4pda.feature.installed.BackupApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
-import io.github.ultrafeed.app4pda.feature.settings.data.BackupApp
+import io.github.ultrafeed.app4pda.feature.installed.MarketRelease
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -106,3 +108,42 @@ internal constructor(
                 ),
         )
 }
+
+internal fun InstalledSnapshot.toApp(showPlay: Boolean, showRuStore: Boolean = true): InstalledApp =
+    app.toApp(
+        play
+            ?.takeIf { showPlay }
+            ?.let { MarketRelease(it.versionName, it.versionCode, it.updatedAt) },
+        ruStore
+            ?.takeIf { showRuStore }
+            ?.let { MarketRelease(it.versionName, it.versionCode, it.fetchedAt) },
+    )
+
+internal fun InstalledApp.toRecord() =
+    InstalledRecord(
+        key,
+        packageName,
+        local,
+        forum,
+        preferences,
+        playDiscovery,
+        bindingSearchCompleted,
+        ruStoreDiscovery = ruStoreDiscovery,
+    )
+
+internal fun InstalledRecord.toApp(
+    market: MarketRelease? = null,
+    ruStore: MarketRelease? = null,
+) =
+    InstalledApp(
+        packageName,
+        local,
+        forum,
+        preferences,
+        market,
+        playDiscovery,
+        bindingSearchCompleted,
+        key,
+        ruStore = ruStore,
+        ruStoreDiscovery = ruStoreDiscovery,
+    )

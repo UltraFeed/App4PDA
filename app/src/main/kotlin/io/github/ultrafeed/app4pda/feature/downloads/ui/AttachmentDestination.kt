@@ -17,6 +17,7 @@ import io.github.ultrafeed.app4pda.app.navigation.LocalEntryActive
 import io.github.ultrafeed.app4pda.app.navigation.ScreenResult
 import io.github.ultrafeed.app4pda.core.ui.components.AppDialogLayout
 import io.github.ultrafeed.app4pda.core.ui.components.AppLoadingIndicator
+import io.github.ultrafeed.app4pda.feature.downloads.ForumFileFormatter
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -31,9 +32,8 @@ internal fun AttachmentDestination(
     val model: AttachmentViewModel = koinViewModel { parametersOf(args.url, args.topic) }
     val state by model.state.collectAsStateWithLifecycle()
     val active = LocalEntryActive.current
-    val allowed = !state.preparing && state.directoryReady && state.authenticated
-    val description =
-        remember(model.file) { DownloadFileFormatter.describe(model.file, activity).toString() }
+    val allowed = state.ready
+    val description = remember(model.file) { ForumFileFormatter.describe(model.file, activity) }
     LaunchedEffect(state.completed, active) {
         if (state.completed && active) {
             model.consumeResult()

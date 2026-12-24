@@ -3,9 +3,9 @@ package io.github.ultrafeed.app4pda.feature.catalog.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.ultrafeed.app4pda.R
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import io.github.ultrafeed.app4pda.data.database.ForumApp
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogApp
-import io.github.ultrafeed.app4pda.feature.installed.AppPreferences
-import io.github.ultrafeed.app4pda.feature.installed.ForumApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledCardAppearance
 import io.github.ultrafeed.app4pda.feature.installed.ui.InstalledAppCard

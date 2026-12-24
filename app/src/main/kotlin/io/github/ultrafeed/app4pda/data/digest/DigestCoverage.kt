@@ -1,5 +1,6 @@
-package io.github.ultrafeed.app4pda.feature.recent.data
+package io.github.ultrafeed.app4pda.data.digest
 
+import io.github.ultrafeed.app4pda.core.AppPolicy
 import kotlinx.serialization.Serializable
 
 /** A published period exists even if one of its recognized sections has no entries. */
@@ -11,7 +12,10 @@ data class DigestIssue(val period: String, val sections: Set<DigestKind>) {
 
 data class DigestCoverage(val newIssues: Int = 1, val updatedIssues: Int = 1) {
     init {
-        require(newIssues in ISSUE_COUNTS && updatedIssues in ISSUE_COUNTS)
+        require(
+            newIssues in AppPolicy.digestIssueCounts &&
+                updatedIssues in AppPolicy.digestIssueCounts,
+        )
     }
 
     fun requested(kind: DigestKind): Int = if (kind == DigestKind.NEW) newIssues else updatedIssues
@@ -53,10 +57,6 @@ data class DigestCoverage(val newIssues: Int = 1, val updatedIssues: Int = 1) {
                 throw DigestContentException("Digest section $kind not recognized")
             }
         }
-    }
-
-    companion object {
-        val ISSUE_COUNTS: IntRange = 1..6
     }
 }
 

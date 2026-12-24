@@ -3,7 +3,6 @@ package io.github.ultrafeed.app4pda.feature.installed.data
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.data.database.InstalledRecord
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
-import io.github.ultrafeed.app4pda.data.database.toApp
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumBindingResult
 import io.github.ultrafeed.app4pda.data.forum.ForumFailure
@@ -11,6 +10,7 @@ import io.github.ultrafeed.app4pda.data.forum.ForumInfo
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicSearchPage
 import io.github.ultrafeed.app4pda.data.forum.resolveForumPackage
 import io.ktor.http.HttpStatusCode
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -22,7 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Exact first-message evidence; incomplete search results never establish uniqueness. */
 class ForumBindings
@@ -65,7 +65,7 @@ internal constructor(
 
     suspend fun refreshLinked(key: String, topic: Int) {
         val expected = database.users().installed(key) ?: return
-        if (expected.forum.topicId != topic || expected.toApp().hidden) return
+        if (expected.forum.topicId != topic || expected.preferences.hidden) return
         try {
             records.sources.applyForum(expected, load(topic), confirmPackage = false)
         } catch (failure: ForumApiException) {
@@ -74,6 +74,7 @@ internal constructor(
                     failure.statusCode != HttpStatusCode.NotFound.value
             )
                 throw failure
+            records.sources.recordMissingTopic(expected)
         }
     }
 
@@ -122,14 +123,14 @@ internal constructor(
     }
 
     private suspend fun load(topic: Int) =
-        withTimeout(
+        withTimeoutOrNull(
             AppPolicy.BINDING_TOPIC_TIMEOUT_MILLIS.milliseconds,
         ) {
             topicLoad(topic).also {
                 currentCoroutineContext().ensureActive()
                 check(it.topicId == topic) { "Forum response does not match requested topic" }
             }
-        }
+        } ?: throw IOException("Forum topic timed out")
 }
 
 internal fun InstalledRecord?.matchesBinding(
@@ -137,7 +138,7 @@ internal fun InstalledRecord?.matchesBinding(
     foreground: Boolean,
 ) =
     foreground &&
-        this?.toApp()?.hidden == false &&
+        this?.preferences?.hidden == false &&
         !this.preferences.ignoreForum &&
         this.bindingSearchCompleted == expected.bindingSearchCompleted &&
         this.bindingRevision == expected.bindingRevision &&

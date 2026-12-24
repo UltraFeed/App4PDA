@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "forum_snapshots")
 data class ForumSnapshot(
@@ -46,6 +47,9 @@ interface ForumDao {
 
     @Query("SELECT * FROM forum_queue_state WHERE id = 1")
     suspend fun queueState(): ForumQueueState?
+
+    @Query("SELECT * FROM forum_queue_state WHERE id = 1")
+    fun observeQueueState(): Flow<ForumQueueState?>
 
     @Upsert suspend fun saveQueueState(state: ForumQueueState)
 }

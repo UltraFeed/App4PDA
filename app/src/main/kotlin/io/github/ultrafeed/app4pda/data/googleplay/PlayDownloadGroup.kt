@@ -18,7 +18,7 @@ private constructor(
     val versionCode: Long,
     val files: List<PlayDownloadFile>,
 ) {
-    private val isRuStore: Boolean
+    internal val isRuStore: Boolean
         get() = directory.name.startsWith("rustore-")
 
     fun file(item: PlayDownloadFile): File =

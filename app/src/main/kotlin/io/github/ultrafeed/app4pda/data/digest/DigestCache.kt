@@ -1,4 +1,4 @@
-package io.github.ultrafeed.app4pda.feature.recent.data
+package io.github.ultrafeed.app4pda.data.digest
 
 import android.util.AtomicFile
 import androidx.core.util.writeText
@@ -41,8 +41,20 @@ internal class DigestCache(
     private val checked = AtomicFile(File(directory, "digest.checked"))
     private val topics = AtomicFile(File(directory, "digest-topics.json"))
     private val mutex = Mutex()
+    private val index by lazy { readTopics().toMutableMap() }
+    private var dirty = 0
 
-    suspend fun read(): List<DigestGroup> = snapshot().groups
+    private fun writeTopics() {
+        if (dirty == 0) return
+        val entries = index
+        entries.entries.removeAll {
+            now() - it.value.fetchedAt !in 0 until AppPolicy.CACHE_TTL_MILLIS
+        }
+        topics.writeText(Json.encodeToString(entries))
+        dirty = 0
+    }
+
+    suspend fun flush() = withContext(ioDispatcher) { mutex.withLock { writeTopics() } }
 
     suspend fun snapshot(): DigestSnapshot =
         withContext(ioDispatcher) {
@@ -50,7 +62,13 @@ internal class DigestCache(
                 val current = readContent()
                 val ids = current.groups.flatMap { it.entries }.map { it.topicId }.toSet()
                 current.copy(
-                    previews = readTopics().filterKeys { it in ids }.mapValues { it.value.preview },
+                    previews =
+                        index
+                            .filter { (id, value) ->
+                                id in ids &&
+                                    now() - value.fetchedAt in 0 until AppPolicy.CACHE_TTL_MILLIS
+                            }
+                            .mapValues { it.value.preview },
                 )
             }
         }
@@ -69,18 +87,16 @@ internal class DigestCache(
     suspend fun savePreview(topic: Int, preview: ForumTopicPreview) =
         withContext(ioDispatcher) {
             mutex.withLock {
-                topics.writeText(
-                    Json.encodeToString(
-                        readTopics() + (topic to CachedDigestTopic(now(), preview)),
-                    ),
-                )
+                index[topic] = CachedDigestTopic(now(), preview)
+                dirty++
+                if (dirty >= AppPolicy.DIGEST_PREVIEW_BATCH_SIZE) writeTopics()
             }
         }
 
     suspend fun freshPreview(topic: Int): ForumTopicPreview? =
         withContext(ioDispatcher) {
             mutex.withLock {
-                readTopics()[topic]
+                index[topic]
                     ?.takeIf {
                         now() - it.fetchedAt in 0 until AppPolicy.DIGEST_METADATA_INTERVAL_MILLIS
                     }
@@ -94,6 +110,8 @@ internal class DigestCache(
                 content.delete()
                 checked.delete()
                 topics.delete()
+                index.clear()
+                dirty = 0
             }
         }
 
@@ -111,7 +129,9 @@ internal class DigestCache(
                     val stored = Json.decodeFromString<CachedDigest>(read(content))
                     content.writeText(Json.encodeToString(stored.copy(groups = groups)))
                 }
-                topics.writeText(Json.encodeToString(readTopics() - topic))
+                index.remove(topic)
+                dirty++
+                writeTopics()
             }
         }
 

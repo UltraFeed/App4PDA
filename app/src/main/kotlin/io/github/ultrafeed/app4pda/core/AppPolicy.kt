@@ -2,6 +2,8 @@ package io.github.ultrafeed.app4pda.core
 
 /** Operational limits. UI dimensions and protocol identifiers remain with their own models. */
 object AppPolicy {
+    val digestIssueCounts: IntRange = 1..6
+
     /** Check for a new App4PDA release at most once per day on foreground entry. */
 
     /** Bounds resource draining and size recount during an explicit temporary-cache clear. */
@@ -125,4 +127,5 @@ object AppPolicy {
 
     /** Coalesce overlapping foreground/Worker digest metadata checks within one hour. */
     const val DIGEST_METADATA_INTERVAL_MILLIS: Long = 60 * 60 * 1000L
+    const val DIGEST_PREVIEW_BATCH_SIZE: Int = 10
 }

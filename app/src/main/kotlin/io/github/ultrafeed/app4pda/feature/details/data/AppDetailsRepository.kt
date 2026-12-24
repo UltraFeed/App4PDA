@@ -107,7 +107,6 @@ class AppDetailsRepository(
                         context,
                         pages.play,
                         pages.store,
-                        local?.versionCode ?: 0,
                         language,
                     )
                     .withPreviousStores(previous, language)
@@ -159,7 +158,6 @@ class AppDetailsRepository(
                         context,
                         pages.play,
                         pages.store,
-                        local?.versionCode ?: 0,
                         language,
                     )
                     .withPreviousStores(previous, language)
@@ -208,13 +206,7 @@ class AppDetailsRepository(
                 data =
                     loaded.data.copy(
                         files =
-                            forumFiles(
-                                context,
-                                loaded.context.forum,
-                                loaded.data.packageName,
-                                context.installedVersionCode(loaded.data.packageName),
-                                values.checksVersionCode,
-                            ) +
+                            forumFiles(context, loaded.context.forum) +
                                 loaded.data.files.filter {
                                     it.market || it.ruStore || it.id.startsWith("external:")
                                 },
@@ -237,7 +229,7 @@ class AppDetailsRepository(
                             requestedSource != DetailsTab.GOOGLE_PLAY
                     )
                         return@launch
-                    val play = completePlay(sourceBase, pack)
+                    val play = completePlay(sourceBase, pack, refreshStores)
                     publication.withLock {
                         completed = completed.withPlay(play)
                         publish(completed)
@@ -276,7 +268,6 @@ class AppDetailsRepository(
                         context,
                         pages.play,
                         pages.store,
-                        local?.versionCode ?: 0,
                         language,
                     ),
                 )
@@ -331,8 +322,8 @@ class AppDetailsRepository(
     internal suspend fun completePlay(
         loaded: LoadedDetails,
         packageName: String,
+        refresh: Boolean = true,
     ): LoadedDetails {
-        val installedVersion = context.installedVersionCode(packageName)
         val language = market.requestLocale().toLanguageTag()
         var market: DetailsSection? =
             loaded.data.market.takeIf { loaded.context.playLanguage == language }
@@ -340,13 +331,19 @@ class AppDetailsRepository(
         val resultFiles = loaded.data.files.filter { !it.market || market != null }.toMutableList()
         if (packageName.isNotBlank()) {
             try {
-                val info = fetchMarket(packageName)
+                val cached = if (refresh) null else this.market.cachedDetails(packageName, language)
+                val info =
+                    cached?.takeIf {
+                        System.currentTimeMillis() - it.release.fetchedAt in
+                            0 until AppPolicy.PLAY_CHECK_INTERVAL_MILLIS &&
+                            (it.description.isNotBlank() || language.startsWith("en"))
+                    } ?: fetchMarket(packageName)
                 if (marketLocaleChanged(language))
                     throw CancellationException("App language changed")
                 playPackage = info.release.packageName
                 market = playSection(context, info)
                 resultFiles.removeAll { it.market }
-                playFile(context, info, installedVersion)?.let(resultFiles::add)
+                playFile(context, info)?.let(resultFiles::add)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: PlaySourceException.NotFound) {

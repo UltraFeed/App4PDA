@@ -3,8 +3,8 @@ package io.github.ultrafeed.app4pda.feature.installed.ui
 import io.github.ultrafeed.app4pda.core.images.AppImageSource
 import io.github.ultrafeed.app4pda.core.images.ImageOrigin
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.ForumApp
 import io.github.ultrafeed.app4pda.feature.installed.AppSection
-import io.github.ultrafeed.app4pda.feature.installed.ForumApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.CoreMatchers.nullValue

@@ -13,9 +13,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.ultrafeed.app4pda.R
+import io.github.ultrafeed.app4pda.core.ui.components.ConfirmActionDialog
 import io.github.ultrafeed.app4pda.core.ui.theme.AppLayout
 import io.github.ultrafeed.app4pda.feature.downloads.ActiveDownload
 import io.github.ultrafeed.app4pda.feature.downloads.TransferCommand
@@ -27,6 +32,17 @@ internal fun TransferCard(
     transfer: ActiveDownload,
     onCommand: (TransferTarget, TransferCommand) -> Unit,
 ) {
+    var deleting by remember(transfer.target) { mutableStateOf(false) }
+    if (deleting)
+        ConfirmActionDialog(
+            title = transfer.name,
+            text = stringResource(R.string.transfer_delete_corrupt),
+            onConfirm = {
+                deleting = false
+                onCommand(transfer.target, TransferCommand.CANCEL)
+            },
+            onDismiss = { deleting = false },
+        )
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -43,6 +59,7 @@ internal fun TransferCard(
             Text(
                 stringResource(
                     when (transfer.state) {
+                        TransferState.CORRUPT -> R.string.transfer_corrupt
                         TransferState.CANCELLING -> R.string.transfer_cancelling
                         TransferState.QUEUED -> R.string.transfer_queued
                         TransferState.RUNNING -> R.string.transfer_running
@@ -57,28 +74,43 @@ internal fun TransferCard(
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             }
             if (transfer.state != TransferState.CANCELLING)
-                FlowRow {
-                    val command =
-                        when (transfer.state) {
-                            TransferState.PAUSED -> TransferCommand.RESUME
-                            TransferState.FAILED -> TransferCommand.RETRY
-                            else -> TransferCommand.PAUSE
-                        }
-                    TextButton({ onCommand(transfer.target, command) }) {
-                        Text(
-                            stringResource(
-                                when (command) {
-                                    TransferCommand.RESUME -> R.string.transfer_resume
-                                    TransferCommand.RETRY -> R.string.action_retry
-                                    else -> R.string.transfer_pause
-                                },
-                            ),
-                        )
-                    }
-                    TextButton({ onCommand(transfer.target, TransferCommand.CANCEL) }) {
-                        Text(stringResource(AndroidR.string.cancel))
-                    }
-                }
+                TransferActions(transfer, onCommand) { deleting = true }
         }
+    }
+}
+
+@Composable
+private fun TransferActions(
+    transfer: ActiveDownload,
+    onCommand: (TransferTarget, TransferCommand) -> Unit,
+    onDelete: () -> Unit,
+) {
+    FlowRow {
+        val command =
+            when (transfer.state) {
+                TransferState.PAUSED -> TransferCommand.RESUME
+                TransferState.CORRUPT,
+                TransferState.FAILED -> TransferCommand.RETRY
+                else -> TransferCommand.PAUSE
+            }
+        TextButton({ onCommand(transfer.target, command) }) {
+            Text(
+                stringResource(
+                    when (command) {
+                        TransferCommand.RESUME -> R.string.transfer_resume
+                        TransferCommand.RETRY -> R.string.action_retry
+                        else -> R.string.transfer_pause
+                    },
+                ),
+            )
+        }
+        if (transfer.state == TransferState.CORRUPT)
+            TextButton(onDelete) {
+                Text(stringResource(R.string.menu_delete))
+            }
+        else
+            TextButton({ onCommand(transfer.target, TransferCommand.CANCEL) }) {
+                Text(stringResource(AndroidR.string.cancel))
+            }
     }
 }

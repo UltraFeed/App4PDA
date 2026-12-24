@@ -1,5 +1,7 @@
 package io.github.ultrafeed.app4pda.feature.installed
 
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -34,3 +36,12 @@ internal object AppPreferencesJson {
         return merged
     }
 }
+
+@Serializable internal data class BackupBinding(val topicId: Int?)
+
+@Serializable
+internal data class BackupApp(
+    val packageName: String,
+    val preferences: JsonObject = JsonObject(emptyMap()),
+    val binding: BackupBinding? = null,
+)

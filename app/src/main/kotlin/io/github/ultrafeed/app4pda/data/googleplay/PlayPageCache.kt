@@ -3,7 +3,10 @@ package io.github.ultrafeed.app4pda.data.googleplay
 import android.content.Context
 import android.util.AtomicFile
 import androidx.core.util.writeText
+import androidx.room.withTransaction
 import io.github.ultrafeed.app4pda.core.AppPolicy
+import io.github.ultrafeed.app4pda.data.database.LocalDatabase
+import io.github.ultrafeed.app4pda.data.database.SourceDiscovery
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,6 +25,7 @@ import kotlinx.serialization.json.Json
  */
 class PlayPageCache(
     context: Context,
+    private val database: LocalDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -29,9 +33,9 @@ class PlayPageCache(
     private val operations = Mutex()
     private var generation = 0L
     private var clearedAt = 0L
-    private val removedAt = mutableMapOf<String, Long>()
+    private val publishedAt = mutableMapOf<String, Long>()
 
-    suspend fun revision(): Long = operations.withLock { generation }
+    suspend fun revision(): Long = operations.withLock { ++generation }
 
     suspend fun read(pack: String, language: String): PlayAppDetails? =
         withContext(ioDispatcher) {
@@ -55,13 +59,13 @@ class PlayPageCache(
             }
         }
 
-    suspend fun save(details: PlayAppDetails, language: String, revision: Long): Unit =
+    suspend fun save(details: PlayAppDetails, language: String, revision: Long): Boolean =
         withContext(ioDispatcher) {
             operations.withLock {
                 currentCoroutineContext().ensureActive()
                 if (
                     revision >= clearedAt &&
-                        revision >= (removedAt[details.release.packageName] ?: 0L)
+                        revision >= (publishedAt[details.release.packageName] ?: 0L)
                 ) {
                     check(directory.isDirectory || directory.mkdirs()) {
                         "Cannot create Google Play page cache"
@@ -73,15 +77,30 @@ class PlayPageCache(
                             ),
                         )
                         .writeText(Json.encodeToString(CachedPlayPage(now(), details)))
-                }
+                    publishedAt[details.release.packageName] = revision
+                    true
+                } else false
             }
         }
 
-    suspend fun remove(pack: String): Unit =
+    suspend fun remove(pack: String, revision: Long): Boolean =
         withContext(ioDispatcher) {
             operations.withLock {
-                generation++
-                removedAt[pack] = generation
+                if (revision < clearedAt || revision < (publishedAt[pack] ?: 0L))
+                    return@withLock false
+                publishedAt[pack] = revision
+                database.withTransaction {
+                    val users = database.users()
+                    users.deletePlayCache(pack)
+                    users
+                        .installed(pack)
+                        ?.takeIf { !it.preferences.hidden && !it.preferences.ignoreMarket }
+                        ?.let {
+                            users.saveInstalled(
+                                it.copy(playDiscovery = SourceDiscovery(checkedAt = now())),
+                            )
+                        }
+                }
                 directory
                     .listFiles()
                     .orEmpty()
@@ -93,6 +112,7 @@ class PlayPageCache(
                             .substringBeforeLast('.') == pack
                     }
                     .forEach { check(it.delete() || !it.exists()) }
+                true
             }
         }
 
@@ -101,7 +121,7 @@ class PlayPageCache(
             operations.withLock {
                 generation++
                 clearedAt = generation
-                removedAt.clear()
+                publishedAt.clear()
                 directory.listFiles().orEmpty().forEach { check(it.delete() || !it.exists()) }
             }
         }

@@ -159,9 +159,7 @@
     <string name="catalog">Каталог</string>
     <string name="debug_html_parse">Разбор страницы форума</string>
     <string name="downloads">Загрузки</string>
-    <string name="downloads_architecture_no_match">Этот файл предназначен для другого типа процессора, на вашем устройстве он не заработает.</string>
     <string name="downloads_count">Скачиваний: %1$s</string>
-    <string name="downloads_sdk_wrong">Этот файл предназначен для более новой версии Android, на вашем устройстве он не заработает.</string>
     <string name="downloads_signature_no_match">Подпись у этого файла не совпадает с подписью установленной у вас версии программы. Перед установкой этого файла нужно будет удалить установленную программу.</string>
     <string name="downloads_start">Начать закачку?</string>
     <string name="error_create_file">Невозможно создать файл</string>
@@ -171,9 +169,6 @@
     <string name="favorites">Избранное</string>
     <string name="hidden">Скрытые</string>
     <string name="info_filename">Имя файла</string>
-    <string name="info_mid_sdk">Требования</string>
-    <string name="info_name">Название</string>
-    <string name="info_package_name">Имя пакета</string>
     <string name="info_size">Размер</string>
     <string name="info_version">Версия</string>
     <string name="last_dt_upd">Обновление: %1$s</string>
@@ -182,6 +177,8 @@
     <string name="menu_app_unlink">Отвязать</string>
     <string name="menu_debug">Отладка</string>
     <string name="menu_delete">Удалить</string>
+    <string name="transfer_corrupt">Не удалось прочитать состояние загрузки</string>
+    <string name="transfer_delete_corrupt">Остановить загрузку и удалить все файлы этого набора?</string>
     <string name="menu_downloads_rename">Переименовать</string>
     <string name="menu_info">Информация</string>
     <string name="menu_link">Связать</string>
@@ -211,8 +208,8 @@
     <string name="settings_extended_send_log_ext">Нужно включить \"Подробный лог\"</string>
     <string name="settings_extended_service_clear_cache_ext">Размер кэша %1$s</string>
     <string name="settings_forum_cache_size">Лимит кэша изображений 4PDA</string>
-    <string name="settings_forum_version_code_check">Скрывать моды в обновлениях</string>
-    <string name="settings_forum_version_code_check_ext">Скрывать файлы из списка обновлений, если код версии состоит из одних девяток и их количиство больше 4-х. Например: 99999999</string>
+    <string name="store_release_changed">Версия в магазине изменилась. Повторите запрос, чтобы проверить актуальную версию.</string>
+    <string name="store_confirm_release">Скачать версию %1$s?</string>
     <string name="settings_google_play_check_ver">Проверять обновления Google Play</string>
     <string name="settings_main_language">Язык</string>
     <string name="settings_main_language_en" translatable="false">English</string>
@@ -268,8 +265,6 @@
     <string name="log_share_subject">Журнал App4PDA</string>
     <string name="crash_clip_label">Отчёт о сбое App4PDA</string>
     <string name="color_argb_hint" translatable="false">#AARRGGBB</string>
-    <string name="format_crc32" translatable="false">CRC32: %1$s</string>
-    <string name="format_android_abi" translatable="false">Android %1$s (%2$s)</string>
     <string name="gallery_position" translatable="false">%1$d/%2$d</string>
     <string name="catalog_section_212">Android — Программы</string>
     <string name="catalog_section_320">Безопасность</string>

@@ -1,15 +1,13 @@
 package io.github.ultrafeed.app4pda.feature.installed.data
 
 import androidx.room.withTransaction
+import io.github.ultrafeed.app4pda.data.database.ForumApp
 import io.github.ultrafeed.app4pda.data.database.InstalledRecord
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
 import io.github.ultrafeed.app4pda.data.database.TopicSummary
 import io.github.ultrafeed.app4pda.data.database.hide
-import io.github.ultrafeed.app4pda.data.database.toApp
-import io.github.ultrafeed.app4pda.data.database.toRecord
 import io.github.ultrafeed.app4pda.data.forum.ForumInfo
 import io.github.ultrafeed.app4pda.data.forum.ForumSummary
-import io.github.ultrafeed.app4pda.feature.installed.ForumApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext

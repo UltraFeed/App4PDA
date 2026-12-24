@@ -157,9 +157,7 @@
     <string name="available_updates">Updates</string>
     <string name="catalog">Catalog</string>
     <string name="downloads">Downloads</string>
-    <string name="downloads_architecture_no_match">This file is made for a different CPU type and won\'t work on your device.</string>
     <string name="downloads_count">Downloads: %1$s</string>
-    <string name="downloads_sdk_wrong">This file is made for a newer Android version and won\'t work on your device.</string>
     <string name="downloads_signature_no_match">This file\'s signature does not match the installed app\'s signature. You\'ll have to uninstall the existing app before installing this one.</string>
     <string name="downloads_start">Start download?</string>
     <string name="error_create_file">Unable to create file</string>
@@ -169,9 +167,6 @@
     <string name="favorites">Favorites</string>
     <string name="hidden">Hidden</string>
     <string name="info_filename">Filename</string>
-    <string name="info_mid_sdk">Requirements</string>
-    <string name="info_name">Name</string>
-    <string name="info_package_name">Package name</string>
     <string name="info_size">Size</string>
     <string name="info_version">Version</string>
     <string name="last_dt_upd">Last updated on: %1$s</string>
@@ -179,6 +174,8 @@
     <string name="menu_app_run">Launch</string>
     <string name="menu_app_unlink">Unbind</string>
     <string name="menu_delete">Delete</string>
+    <string name="transfer_corrupt">Could not read the download state</string>
+    <string name="transfer_delete_corrupt">Stop the download and delete all files in this set?</string>
     <string name="menu_downloads_rename">Rename</string>
     <string name="menu_info">Info</string>
     <string name="menu_link">Bind</string>
@@ -207,8 +204,8 @@
     <string name="settings_extended_send_log_ext">\"Extended log\" is required</string>
     <string name="settings_extended_service_clear_cache_ext">Cache size %1$s</string>
     <string name="settings_forum_cache_size">4PDA image cache limit</string>
-    <string name="settings_forum_version_code_check">Hide mods in Updates</string>
-    <string name="settings_forum_version_code_check_ext">Hide files from the update list if the version code consists of one ninth and their number is more than 4. For example: 99999999</string>
+    <string name="store_release_changed">The store version has changed. Retry to check the current version.</string>
+    <string name="store_confirm_release">Download version %1$s?</string>
     <string name="settings_google_play_check_ver">Check Google Play updates</string>
     <string name="settings_main_language">Language</string>
     <string name="settings_need_restart">Restart the app to apply settings</string>

@@ -1,6 +1,9 @@
 package io.github.ultrafeed.app4pda.feature.installed
 
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
+import io.github.ultrafeed.app4pda.data.database.AppPreferences
+import io.github.ultrafeed.app4pda.data.database.ForumApp
+import io.github.ultrafeed.app4pda.data.database.SourceDiscovery
 import io.github.ultrafeed.app4pda.feature.installed.ui.VersionSource
 import io.github.ultrafeed.app4pda.feature.installed.ui.installedVersionCells
 import org.hamcrest.CoreMatchers.`is`

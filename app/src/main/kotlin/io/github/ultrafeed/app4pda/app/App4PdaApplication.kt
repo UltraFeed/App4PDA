@@ -16,10 +16,10 @@ import io.github.ultrafeed.app4pda.core.images.AppImages
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsLoad
 import io.github.ultrafeed.app4pda.data.preferences.withAppLanguage
+import io.github.ultrafeed.app4pda.data.reports.CrashCopyResult
+import io.github.ultrafeed.app4pda.data.reports.CrashReports
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadsRepository
 import io.github.ultrafeed.app4pda.feature.installed.data.UpdateSchedule
-import io.github.ultrafeed.app4pda.feature.reports.data.CrashCopyResult
-import io.github.ultrafeed.app4pda.feature.reports.data.CrashReports
 import io.github.ultrafeed.app4pda.feature.reports.ui.ReportActivity
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess

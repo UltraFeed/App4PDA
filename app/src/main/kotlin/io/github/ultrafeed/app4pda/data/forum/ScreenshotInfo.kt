@@ -1,4 +1,4 @@
-package io.github.ultrafeed.app4pda.feature.gallery
+package io.github.ultrafeed.app4pda.data.forum
 
 data class ScreenshotInfo(
     val previewUrl: String? = null,

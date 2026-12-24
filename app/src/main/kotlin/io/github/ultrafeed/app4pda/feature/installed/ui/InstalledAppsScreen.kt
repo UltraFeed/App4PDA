@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -64,7 +65,7 @@ fun InstalledAppsScreen(
     var confirmation by rememberSaveable { mutableStateOf<InstalledAction?>(null) }
     var searchVisible by rememberSaveable { mutableStateOf(ui.query.isNotEmpty()) }
     LaunchedEffect(searchRequest) { if (searchRequest > 0) searchVisible = !searchVisible }
-    val current = ui.source.apps.find { it.key == menuKey }
+    val current = menuKey?.let { key -> ui.source.apps.find { it.key == key } }
     val positions = rememberSaveableStateHolder()
     val pager = rememberInstalledPager(tabs, ui.section, onSection)
     fun action(app: InstalledApp, operation: InstalledAction) {
@@ -216,6 +217,11 @@ private fun InstalledPage(
     onMenu: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val apps = ui.source.apps
+    val pageRows =
+        remember(apps, pageSection, ui.sorting) {
+            InstalledAppsViewModel.filterApps(apps, pageSection, ui.sorting)
+        }
     val listState = rememberLazyListState()
     ScrollToTopOnReselection(
         listState,
@@ -234,14 +240,6 @@ private fun InstalledPage(
                         ui,
                     )
                 }
-            val pageRows =
-                if (pageSection == ui.section) ui.rows
-                else
-                    InstalledAppsViewModel.filterApps(
-                        ui.source.apps,
-                        pageSection,
-                        ui.sorting,
-                    )
             if (pageRows.isEmpty() && !ui.source.loading)
                 item {
                     Text(

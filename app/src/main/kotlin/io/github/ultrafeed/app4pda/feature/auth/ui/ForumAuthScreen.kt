@@ -123,8 +123,8 @@ private fun CaptchaImage(captcha: ForumCaptcha) {
     var attempt by remember(url) { mutableIntStateOf(0) }
     val context = LocalContext.current
     val request =
-        remember(context, url, attempt) {
-            captchaImageRequest(context, captcha)
+        remember(context, url, captcha.imageCookies, attempt) {
+            captchaImageRequest(context, url, captcha.imageCookies)
         }
     if (failed)
         TextButton(

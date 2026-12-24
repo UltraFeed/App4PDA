@@ -14,8 +14,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,11 +89,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             splashScreen.setOnExitAnimationListener { it.remove() }
         setContent {
-            val loadState by appSettings.state.collectAsState()
-            SideEffect {
-                startupFrameReady = loadState !is SettingsLoad.Loading
-            }
-            SettingsGate {
+            SettingsGate(onFrameReady = { startupFrameReady = it }) {
                 LaunchedEffect(downloads) {
                     downloads.submissions.resultsFlow.collect { accepted ->
                         if (accepted) dialogs.downloadQueued()

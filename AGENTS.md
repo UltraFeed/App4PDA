@@ -15,17 +15,23 @@ This file is the repository's source of agent instructions. Read the relevant se
 
 The project has one Android module. `app` wires navigation, lifecycle, and Koin. `feature` owns screens and feature state. `data` owns Room, Preferences DataStore, and source integrations. `core` contains shared platform, UI, network, file, and policy code. Read the relevant implementation before changing a contract.
 
+Keep `core` and `data` independent of feature imports. Shared digest and crash report storage live in `data/digest` and `data/reports`. Convert Room records to installed application models in the installed feature. Details submits download commands without exposing screen models to Downloads.
+
 ### Navigation and installed apps
 
 - Home, Digest, Catalog, Downloads, and Settings each retain a back stack. Reselecting a section returns to its root and scrolls the current page to the top without a network refresh. Honor reduced motion and keep nested titles and Back. Accounts and Hidden apps are directly accessible in Settings. App sorting is under Appearance and defaults to Name. Import and export belong under Data and storage.
 - Use the themed Material 3 surfaces, system font, accent preferences, and standard controls. Root destinations omit redundant titles. Preserve mini-card layout and device → 4PDA → Google Play → RuStore version order. A disabled source contributes neither its version row nor updates. Only the device version uses status colors. Keep a single launcher alias active and preserve the selected icon.
 - Manual Home refresh uses the Expressive pull indicator and one threshold haptic. Automatic progress scrolls with the cards. Show one indicator per operation and retain visible feedback when motion is disabled.
-- Apps contains visible packages with a topic or with forum checks disabled. Topic-less eligible packages enter Pending linking until discovery completes, then Not linked if still unbound. Apps are always visible. Other empty segments disappear without a refresh, and saved selection survives initial loading.
+- Apps lists all visible installed packages regardless of forum binding or discovery status. Packages without a topic and with forum checks enabled also appear in Pending linking until discovery completes, then in Not linked if still unbound. The Apps tab is always visible. Other empty segments disappear without a refresh, and saved selection survives initial loading.
 - First discovery binds only a unique exact package-ID match. A completed negative or ambiguous search ends discovery. Failures, quotas, and cancellations leave it pending. Publish results per package and recheck revision, identity, visibility, and source settings before writing. Rescans do not reset discovery. Manual binding, unlinking, and explicitly imported associations complete it. HTTP 404 never unlinks an app. Room owns favorites, which refreshes must preserve.
 - Initially hide new system apps only when they lack both a launcher activity and their own icon. Explicit Hide and hidden imports clear association, favorites, and individual source state. Hidden exports contain only package identity and the hidden flag. Hidden apps offer Show only. Pending apps permit viewing and downloads while blocking user changes to visibility, favorites, binding, and source settings. Enforce command restrictions outside the UI too.
 - Validate current-format imports before writing. Skip absent packages, ignore retired keys, warn about exported sessions, and report partial outcomes across DataStore and Room. Keep operational cache and check state out of exports.
 
 ### Sources and caches
+
+- Defer a background Cloudflare prompt until the app resumes. Persist only a numeric topic identifier and the earliest allowed time in operational preferences. Never export the marker. Share one active prompt and release the HTTP queue lock before waiting. A topic timeout must not cancel independent market checks.
+- Process all unique topics from loaded catalog pages and both digest tabs sequentially. Publish each catalog result before marking it inspected. Stop on a shared pause. Preserve manual catalog pagination and retry the failed continuation interactively. Batch digest preview writes and flush on completion or cancellation without reviving cleared data.
+- Reuse complete store pages for one hour on normal opens. Keep the independent seven-day retention limit. Count omissions from successful Play batches, including empty responses, toward the hourly check interval without treating them as confirmed absence. Invalidate both Play stores on a current, confirmed NotFound.
 
 - Cloudflare verification recognizes both standard forum documents and lofiversion `.postcontent`. Each verification request owns a fresh WebView. Ignore stale navigation callbacks, permit same-host forum redirects, and log main-document failures separately from resource errors. Digest Retry is interactive even when cached content exists; automatic cache refresh keeps background priority.
 
@@ -43,6 +49,10 @@ The project has one Android module. `app` wires navigation, lifecycle, and Koin.
 - Recoverable source errors use a common source, description, Retry, and Close. Dismissing an error suppresses repeated feedback from the same operation. Retry obeys quotas. Keep field errors local and distinguish parsing and empty content from network failure.
 
 ### Downloads and updates
+
+- Resolve one delivery per split retry, matching the original release and all required parts. An unreadable control file isolates that group with explicit Retry and confirmed Delete. Do not retry it automatically. For byte-only progress changes use active file lengths without scanning completed deliveries.
+
+- Compare the confirmed store version with the prepared release before enqueueing. Check RuStore appId and versionCode on both delivery responses. On version change, offer Retry and Close. Retry fetches metadata and requires confirmation before downloading. Read RuStore download labels and versions from the verified inner APK, caching metadata by the original file stamp.
 
 - Self-update offers render inside the shell's active Material Expressive theme and follow live appearance changes.
 

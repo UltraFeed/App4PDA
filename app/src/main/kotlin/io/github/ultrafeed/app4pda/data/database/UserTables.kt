@@ -10,12 +10,31 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
 import io.github.ultrafeed.app4pda.data.googleplay.PlayRelease
-import io.github.ultrafeed.app4pda.feature.installed.AppPreferences
-import io.github.ultrafeed.app4pda.feature.installed.ForumApp
-import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
-import io.github.ultrafeed.app4pda.feature.installed.MarketRelease
-import io.github.ultrafeed.app4pda.feature.installed.SourceDiscovery
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+data class ForumApp(
+    val topicId: Int = 0,
+    val name: String = "",
+    val versionName: String = "",
+    val description: String = "",
+    val updatedAt: Long = 0,
+    val fetchedAt: Long = 0,
+    val forumType: Int = -1,
+    val iconUrl: String = "",
+    val iconVersion: Long = 0,
+)
+
+data class SourceDiscovery(val found: Boolean = false, val checkedAt: Long = 0)
+
+@Serializable
+data class AppPreferences(
+    val favorite: Boolean = false,
+    val hidden: Boolean = false,
+    val ignoreForum: Boolean = false,
+    val ignoreMarket: Boolean = false,
+    val ignoreRuStore: Boolean = false,
+)
 
 @Entity(tableName = "installed_apps")
 data class InstalledRecord(
@@ -42,29 +61,7 @@ data class InstalledSnapshot(
         entityColumn = "packageName",
     )
     val ruStore: RuStoreCacheRecord?,
-) {
-    fun toApp(showPlay: Boolean, showRuStore: Boolean = true): InstalledApp =
-        app.toApp(
-            play
-                ?.takeIf { showPlay }
-                ?.let { MarketRelease(it.versionName, it.versionCode, it.updatedAt) },
-            ruStore
-                ?.takeIf { showRuStore }
-                ?.let { MarketRelease(it.versionName, it.versionCode, it.fetchedAt) },
-        )
-}
-
-internal fun InstalledApp.toRecord() =
-    InstalledRecord(
-        key,
-        packageName,
-        local,
-        forum,
-        preferences,
-        playDiscovery,
-        bindingSearchCompleted,
-        ruStoreDiscovery = ruStoreDiscovery,
-    )
+)
 
 internal fun InstalledRecord.hide() =
     copy(
@@ -77,23 +74,6 @@ internal fun InstalledRecord.hide() =
 
 internal fun PlayRelease.toCacheRecord() =
     PlayCacheRecord(packageName, versionName, versionCode, fetchedAt)
-
-internal fun InstalledRecord.toApp(
-    market: MarketRelease? = null,
-    ruStore: MarketRelease? = null,
-) =
-    InstalledApp(
-        packageName,
-        local,
-        forum,
-        preferences,
-        market,
-        playDiscovery,
-        bindingSearchCompleted,
-        key,
-        ruStore = ruStore,
-        ruStoreDiscovery = ruStoreDiscovery,
-    )
 
 @Entity(tableName = "download_tasks")
 data class DownloadRecord(

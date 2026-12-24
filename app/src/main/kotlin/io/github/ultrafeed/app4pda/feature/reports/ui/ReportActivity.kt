@@ -53,8 +53,8 @@ import io.github.ultrafeed.app4pda.app.App4PdaApplication
 import io.github.ultrafeed.app4pda.app.shell.SettingsGate
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.ui.theme.AppTheme
-import io.github.ultrafeed.app4pda.feature.reports.data.CachedCrashReport
-import io.github.ultrafeed.app4pda.feature.reports.data.CrashCopyResult
+import io.github.ultrafeed.app4pda.data.reports.CachedCrashReport
+import io.github.ultrafeed.app4pda.data.reports.CrashCopyResult
 import io.github.ultrafeed.app4pda.feature.settings.data.SettingsRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch

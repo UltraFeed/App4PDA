@@ -1,4 +1,4 @@
-package io.github.ultrafeed.app4pda.feature.installed
+package io.github.ultrafeed.app4pda.data.preferences
 
 import io.github.ultrafeed.app4pda.R
 

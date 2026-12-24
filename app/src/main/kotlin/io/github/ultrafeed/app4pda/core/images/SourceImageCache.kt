@@ -10,6 +10,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -25,7 +27,7 @@ internal class SourceImageCache(
     origin: ImageOrigin,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val directory = File(context.cacheDir, "images/${origin.name.lowercase()}")
+    val directory = File(context.cacheDir, "images/${origin.name.lowercase()}")
     private val epoch = File(directory.parentFile, "${origin.name.lowercase()}.created")
     private val operations = Mutex()
     private val readers = MutableStateFlow(0)
@@ -102,11 +104,15 @@ internal class SourceImageCache(
     suspend fun size(): Long =
         withContext(ioDispatcher) {
             operations.withLock {
+                val operation = currentCoroutineContext()
                 val root = directory.canonicalFile
                 directory
                     .walkTopDown()
                     .onFail { _, error -> throw error }
-                    .filter { it.isFile }
+                    .filter {
+                        operation.ensureActive()
+                        it.isFile
+                    }
                     .sumOf {
                         check(it.canonicalPath.startsWith(root.path + File.separator)) {
                             "Image cache path outside its root"

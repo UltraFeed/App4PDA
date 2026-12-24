@@ -54,7 +54,8 @@ class ForumRequests(
         requireAvailable(userInitiated, url)
         val pause = nextAt - elapsedRealtime()
         return if (pause > 0) {
-            RequestTurn.Wait(pause.coerceAtMost(AppPolicy.REQUEST_PRIORITY_POLL_MILLIS))
+            // No request can move nextAt earlier. Recheck priority and limits after waking.
+            RequestTurn.Wait(pause)
         } else {
             RequestTurn.Completed(perform(userInitiated, url, action))
         }
@@ -65,13 +66,13 @@ class ForumRequests(
         limitedPages.entries.removeAll { (it.value.retryAt ?: 0L) <= now }
         limitedPages[url]?.let { throw it }
         if (userInitiated) return
-        val remaining = (dao.queueState()?.retryAt ?: 0L) - wallTime()
-        if (remaining > 0) {
+        val retryAt = dao.queueState()?.retryAt ?: 0L
+        if (retryAt > wallTime()) {
             throw ForumApiException(
                 ForumFailure.PAUSED,
                 "Background forum requests are deferred",
                 cause = backgroundFailure,
-                retryAt = wallTime() + remaining,
+                retryAt = retryAt,
             )
         }
         backgroundFailure = null

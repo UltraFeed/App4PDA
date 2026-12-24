@@ -2,12 +2,10 @@ package io.github.ultrafeed.app4pda.data.preferences
 
 import android.content.Context
 import android.content.res.Configuration
+import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.appearance.ThemeMode
 import io.github.ultrafeed.app4pda.core.images.ImageCacheSettings
 import io.github.ultrafeed.app4pda.core.images.ImageOrigin
-import io.github.ultrafeed.app4pda.feature.catalog.CatalogSort
-import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestCoverage
 
 class SettingsValues
 internal constructor(private val context: Context, internal val values: Map<String, Any>) {
@@ -60,22 +58,19 @@ internal constructor(private val context: Context, internal val values: Map<Stri
     val isRuStoreCheckEnabled: Boolean
         get() = getBoolean("rustore_check_ver")
 
-    val checksVersionCode: Boolean
-        get() = getBoolean("version_code_check")
-
     val isExtendedLoggingEnabled: Boolean
         get() = getBoolean("extended_log")
 
     val digestNewIssues: Int
         get() =
             getString("digest_new_issues").toIntOrNull()?.takeIf {
-                it in DigestCoverage.ISSUE_COUNTS
+                it in AppPolicy.digestIssueCounts
             } ?: 1
 
     val digestUpdatedIssues: Int
         get() =
             getString("digest_updated_issues").toIntOrNull()?.takeIf {
-                it in DigestCoverage.ISSUE_COUNTS
+                it in AppPolicy.digestIssueCounts
             } ?: 1
 
     fun imageCache(

@@ -3,8 +3,6 @@ package io.github.ultrafeed.app4pda.data.preferences
 import io.github.ultrafeed.app4pda.core.appearance.AppearanceDefaults
 import io.github.ultrafeed.app4pda.core.appearance.ThemeMode
 import io.github.ultrafeed.app4pda.core.packages.ApkInstallers
-import io.github.ultrafeed.app4pda.feature.catalog.CatalogSort
-import io.github.ultrafeed.app4pda.feature.installed.InstalledSort
 
 /** Defaults retain the existing DataStore types; numeric strings are intentional. */
 internal object SettingsDefaults {
@@ -12,7 +10,6 @@ internal object SettingsDefaults {
         mapOf(
             "use_system_accent" to true,
             "ui_animation" to true,
-            "version_code_check" to true,
             "hide_navigation_labels" to true,
             "google_play_check_ver" to true,
             "rustore_check_ver" to true,

@@ -1,6 +1,5 @@
 package io.github.ultrafeed.app4pda.data.forum
 
-import io.github.ultrafeed.app4pda.feature.gallery.ScreenshotInfo
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element

@@ -2,20 +2,25 @@ package io.github.ultrafeed.app4pda.app
 
 import android.webkit.CookieManager
 import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.navigation.AppDestination
 import io.github.ultrafeed.app4pda.app.navigation.AppEntry
 import io.github.ultrafeed.app4pda.app.shell.MainDialogs
 import io.github.ultrafeed.app4pda.app.shell.MainDialogsState
+import io.github.ultrafeed.app4pda.data.forum.DownloadLinks
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
+import io.github.ultrafeed.app4pda.feature.details.AppLinks
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadController
-import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadLinks
-import io.github.ultrafeed.app4pda.feature.lookup.data.AppLinks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -29,6 +34,39 @@ internal class ActivityDialogs(
 
     @Composable
     internal fun Render() {
+        val submissions = downloads.submissions
+        val prompts by submissions.prompts.collectAsStateWithLifecycle()
+        prompts.firstOrNull()?.let { prompt ->
+            val retry = prompt.version == null
+            val dismiss = { submissions.resolve(prompt, accepted = false) }
+            AlertDialog(
+                onDismissRequest = dismiss,
+                title = { Text(prompt.pack) },
+                text = {
+                    Text(
+                        if (retry) stringResource(R.string.store_release_changed)
+                        else
+                            stringResource(
+                                R.string.store_confirm_release,
+                                prompt.label.ifBlank { prompt.version.toString() },
+                            ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { submissions.resolve(prompt, accepted = true) }) {
+                        Text(
+                            stringResource(
+                                if (retry) R.string.action_retry else R.string.action_download,
+                            ),
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = dismiss) { Text(stringResource(R.string.action_close)) }
+                },
+            )
+            return
+        }
         MainDialogs(
             state,
             ::resolveDownloadConfirmation,

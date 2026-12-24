@@ -172,7 +172,7 @@ class DownloadController(
                     version = version,
                     partIndex = 0,
                     expectedBytes = single.size,
-                    checksum = single.sha256.ifBlank { single.sha1 },
+                    checksum = single.checksum,
                     partName = single.name,
                 )
                 return@withContext
@@ -191,10 +191,10 @@ class DownloadController(
     val events: Flow<List<DownloadModel>>
         get() = engine.observeDownloads()
 
-    suspend fun active(): List<ActiveDownload> =
+    suspend fun active(snapshot: List<DownloadModel>? = null): List<ActiveDownload> =
         withContext(ioDispatcher) {
             val failed = dao.failedDownloads(TransferStatus.FAILED).map { it.url }.toSet()
-            val tasks = engine.getAllDownloads()
+            val tasks = snapshot ?: engine.getAllDownloads()
             val (members, deliveries) = groups.active(tasks)
             deliveries +
                 tasks

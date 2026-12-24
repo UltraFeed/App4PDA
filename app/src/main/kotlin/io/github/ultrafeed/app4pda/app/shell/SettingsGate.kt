@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -29,9 +30,10 @@ import org.koin.compose.koinInject
 
 /** No screen owner or network-dependent repository is created before persisted settings load. */
 @Composable
-fun SettingsGate(content: @Composable () -> Unit) {
+fun SettingsGate(onFrameReady: (Boolean) -> Unit = {}, content: @Composable () -> Unit) {
     val settings: AppSettings = koinInject()
     val loaded by settings.state.collectAsState()
+    SideEffect { onFrameReady(loaded !is SettingsLoad.Loading) }
     when (val state = loaded) {
         SettingsLoad.Loading ->
             AppTheme(

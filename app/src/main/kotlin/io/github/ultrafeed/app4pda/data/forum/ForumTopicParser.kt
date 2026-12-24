@@ -3,7 +3,6 @@ package io.github.ultrafeed.app4pda.data.forum
 import android.text.Html
 import io.github.ultrafeed.app4pda.core.formatting.DisplayFormats
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
-import io.github.ultrafeed.app4pda.feature.gallery.ScreenshotInfo
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 import org.jsoup.Jsoup
@@ -208,18 +207,17 @@ private class TopicExtraction(
 
     private fun attachments(): TopicAttachments {
         val files = mutableListOf<ForumFileInfo>()
-        val fileTopicId = topicId
         val attachment = evaluation.matcher("apk_url", selectedPost?.outerHtml().orEmpty())
         var hasAttachmentMatch = false
         while (attachment.find()) {
             attachment.group(1)?.let { url ->
                 files +=
-                    ForumFileInfo().apply {
-                        setDownloadUrl(stripTags(url))
-                        setDisplaySize(attachment.group(2))
-                        setDownloadCount(attachment.group(ATTACHMENT_DOWNLOAD_COUNT))
-                        this.topicId = fileTopicId
-                    }
+                    ForumFileInfo(
+                        stripTags(url),
+                        topicId,
+                        displaySize = attachment.group(2).orEmpty().trim(),
+                        downloadCount = attachment.group(ATTACHMENT_DOWNLOAD_COUNT).orEmpty(),
+                    )
             }
             hasAttachmentMatch = true
         }

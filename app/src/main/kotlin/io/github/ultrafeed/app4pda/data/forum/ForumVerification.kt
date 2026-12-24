@@ -1,10 +1,19 @@
 package io.github.ultrafeed.app4pda.data.forum
 
+import android.util.Log
+import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.ultrafeed.app4pda.data.preferences.AppSettings
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** One foreground verification at a time. Browser clearance is never an account session. */
 internal object ForumVerification {
@@ -18,16 +27,74 @@ internal object ForumVerification {
     var clearance: String? = null
         private set
 
-    suspend fun verify(url: String): Boolean = mutex.withLock {
-        if (!foreground) return@withLock false
+    private const val DEFERRED = "pending_forum_verification"
+
+    suspend fun defer(settings: AppSettings, url: String, until: Long) {
+        val topic =
+            ForumUrls.normalize(url).toHttpUrl().queryParameter("showtopic")?.toIntOrNull() ?: 0
+        // Never persist account, query, token or attachment URLs.
+        settings.writeValue(DEFERRED, "$until:$topic")
+    }
+
+    suspend fun resume(settings: AppSettings, api: ForumApiClient) {
+        settings.changes
+            .map { it.values[DEFERRED] as? String }
+            .distinctUntilChanged()
+            .collectLatest { marker ->
+                if (marker == null) return@collectLatest
+                val until = marker.substringBefore(':').toLongOrNull() ?: 0L
+                delay((until - System.currentTimeMillis()).coerceAtLeast(0))
+                val topic = marker.substringAfter(':').toIntOrNull() ?: 0
+                val url = if (topic > 0) ForumUrls.topic(topic) else ForumUrls.BASE
+                try {
+                    if (!foreground || settings.current.values[DEFERRED] != marker)
+                        return@collectLatest
+                    val passed = verify(url)
+                    if (passed) api.confirmVerification(url)
+                    settings.edit { prefs ->
+                        val key = stringPreferencesKey(DEFERRED)
+                        if (prefs[key] == marker) prefs.remove(key)
+                    }
+                } catch (failure: IOException) {
+                    Log.w("ForumVerification", "Deferred verification failed", failure)
+                }
+            }
+    }
+
+    suspend fun verify(url: String): Boolean {
         val request = Request(url, CompletableDeferred())
-        pending.value = request
-        try {
-            val cookie = request.result.await() ?: return@withLock false
-            clearance = cookie
-            true
-        } finally {
-            pending.value = null
+        val active = mutex.withLock {
+            if (!foreground) return false
+            pending.value ?: request.also { pending.value = it }
         }
+        return try {
+            val cookie = active.result.await()
+            if (cookie != null) clearance = cookie
+            cookie != null
+        } finally {
+            if (active === request) {
+                request.result.complete(null)
+                pending.compareAndSet(request, null)
+            }
+        }
+    }
+}
+
+internal suspend fun <T> ForumRequests.page(
+    settings: AppSettings,
+    interactive: Boolean,
+    url: String,
+    action: suspend () -> T,
+): T {
+    try {
+        return execute(interactive, url, action)
+    } catch (failure: ForumApiException) {
+        if (failure.reason != ForumFailure.VERIFICATION_REQUIRED) throw failure
+        if (!ForumVerification.foreground || (failure.retryAfterMillis ?: 0) > 0) {
+            val until = if ((failure.retryAfterMillis ?: 0) > 0) failure.retryAt ?: 0L else 0L
+            ForumVerification.defer(settings, url, until)
+        } else if (ForumVerification.verify(ForumUrls.normalize(url)))
+            return execute(true, url, action)
+        throw failure
     }
 }

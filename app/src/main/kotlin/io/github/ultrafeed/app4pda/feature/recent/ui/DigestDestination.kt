@@ -37,20 +37,23 @@ import io.github.ultrafeed.app4pda.core.ui.components.SectionSwitch
 import io.github.ultrafeed.app4pda.core.ui.components.SectionSwitches
 import io.github.ultrafeed.app4pda.core.ui.theme.AppLayout
 import io.github.ultrafeed.app4pda.core.ui.theme.LocalAppAnimations
+import io.github.ultrafeed.app4pda.data.digest.DigestContentException
+import io.github.ultrafeed.app4pda.data.digest.DigestCoverage
+import io.github.ultrafeed.app4pda.data.digest.DigestEntry
+import io.github.ultrafeed.app4pda.data.digest.DigestGroup
+import io.github.ultrafeed.app4pda.data.digest.DigestIssue
+import io.github.ultrafeed.app4pda.data.digest.DigestKind
+import io.github.ultrafeed.app4pda.data.digest.DigestSnapshot
+import io.github.ultrafeed.app4pda.data.digest.ForumDigest
+import io.github.ultrafeed.app4pda.data.digest.forDisplay
+import io.github.ultrafeed.app4pda.data.forum.ForumApiException
+import io.github.ultrafeed.app4pda.data.forum.stopsPreviewChain
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogApp
 import io.github.ultrafeed.app4pda.feature.catalog.ui.CatalogAppCard
 import io.github.ultrafeed.app4pda.feature.catalog.withTopicPreviews
 import io.github.ultrafeed.app4pda.feature.installed.InstalledApp
 import io.github.ultrafeed.app4pda.feature.installed.InstalledCardAppearance
 import io.github.ultrafeed.app4pda.feature.installed.data.InstalledAppsRepository
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestContentException
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestCoverage
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestEntry
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestGroup
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestIssue
-import io.github.ultrafeed.app4pda.feature.recent.data.DigestKind
-import io.github.ultrafeed.app4pda.feature.recent.data.ForumDigest
-import io.github.ultrafeed.app4pda.feature.recent.data.forDisplay
 import io.github.ultrafeed.app4pda.feature.settings.data.SettingsRepository
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -103,26 +106,40 @@ class DigestViewModel(
 
     init {
         viewModelScope.launch {
+            var previous: DigestSnapshot? = null
             repository.content.collect { snapshot ->
+                val old = previous
+                previous = snapshot
                 val groups = snapshot.groups
                 val previews = snapshot.previews
                 val rows =
-                    groups
-                        .flatMap { it.entries }
-                        .distinctBy { it.topicId }
-                        .map { entry ->
-                            CatalogApp(
-                                "topic:${entry.topicId}",
-                                entry.topicId,
-                                "",
-                                entry.title,
-                                entry.description,
-                                "",
-                            )
-                        }
-                        .withTopicPreviews(previews)
-                        .filterIsInstance<CatalogApp>()
-                        .associateBy { it.topicId }
+                    if (old?.groups === groups) {
+                        val changed = previews.filter { (id, value) -> old.previews[id] != value }
+                        val cards = state.value.cards
+                        cards +
+                            changed.keys
+                                .mapNotNull(cards::get)
+                                .withTopicPreviews(changed)
+                                .filterIsInstance<CatalogApp>()
+                                .associateBy { it.topicId }
+                    } else {
+                        groups
+                            .flatMap { it.entries }
+                            .distinctBy { it.topicId }
+                            .map { entry ->
+                                CatalogApp(
+                                    "topic:${entry.topicId}",
+                                    entry.topicId,
+                                    "",
+                                    entry.title,
+                                    entry.description,
+                                    "",
+                                )
+                            }
+                            .withTopicPreviews(previews)
+                            .filterIsInstance<CatalogApp>()
+                            .associateBy { it.topicId }
+                    }
                 mutableState.update {
                     it.copy(groups = groups, cards = rows, issues = snapshot.issues)
                 }
@@ -143,6 +160,27 @@ class DigestViewModel(
 
     fun refresh(): Unit = refresh(userInitiated = true)
 
+    private suspend fun loadPreviews(groups: List<DigestGroup>) {
+        for ((topicId) in groups.flatMap { it.entries }.distinctBy { it.topicId }) {
+            try {
+                repository.preview(
+                    topicId,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ForumApiException) {
+                failed(failure)
+                if (failure.stopsPreviewChain) break
+            } catch (failure: IOException) {
+                failed(failure)
+            } catch (failure: IllegalArgumentException) {
+                failed(failure)
+            } catch (failure: IllegalStateException) {
+                failed(failure)
+            }
+        }
+    }
+
     private fun refresh(userInitiated: Boolean) {
         dismissed.clear()
         refreshJob?.cancel()
@@ -152,21 +190,7 @@ class DigestViewModel(
                 val cached = repository.cached()
                 val groups = repository.load(userInitiated = userInitiated || cached.isEmpty())
                 mutableState.update { it.copy(loading = false) }
-                for ((topicId) in groups.flatMap { it.entries }.distinctBy { it.topicId }) {
-                    try {
-                        repository.preview(
-                            topicId,
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: IOException) {
-                        failed(failure)
-                    } catch (failure: IllegalArgumentException) {
-                        failed(failure)
-                    } catch (failure: IllegalStateException) {
-                        failed(failure)
-                    }
-                }
+                loadPreviews(groups)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IOException) {
@@ -176,6 +200,7 @@ class DigestViewModel(
             } catch (failure: IllegalStateException) {
                 failed(failure)
             } finally {
+                repository.flushPreviews()
                 if (currentCoroutineContext().isActive)
                     mutableState.update { it.copy(loading = false) }
             }

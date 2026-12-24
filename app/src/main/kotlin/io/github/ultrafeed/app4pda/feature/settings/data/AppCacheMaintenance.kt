@@ -7,12 +7,12 @@ import android.util.Log
 import android.webkit.WebView
 import io.github.ultrafeed.app4pda.core.images.AppImages
 import io.github.ultrafeed.app4pda.core.images.ImageOrigin
+import io.github.ultrafeed.app4pda.data.digest.ForumDigest
 import io.github.ultrafeed.app4pda.data.forum.ForumCache
 import io.github.ultrafeed.app4pda.data.forum.ForumCatalogCache
 import io.github.ultrafeed.app4pda.data.googleplay.PlayPageCache
+import io.github.ultrafeed.app4pda.data.reports.CrashReports
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreRepository
-import io.github.ultrafeed.app4pda.feature.recent.data.ForumDigest
-import io.github.ultrafeed.app4pda.feature.reports.data.CrashReports
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -39,14 +39,24 @@ class AppCacheMaintenance(
 
     suspend fun imageSizes(): Map<ImageOrigin, Long?> = images.sizes()
 
-    suspend fun size(): Long =
+    suspend fun size(imageSizes: Map<ImageOrigin, Long?>): Long =
         withContext(ioDispatcher) {
             val operation = currentCoroutineContext()
-            pages.ruStore.cacheSize() +
+            val measured =
+                imageSizes
+                    .mapNotNull { (origin, bytes) ->
+                        bytes?.let { images.cacheDirectory(origin) to it }
+                    }
+                    .toMap()
+            measured.values.sum() +
+                pages.ruStore.cacheSize() +
                 roots().sumOf { root ->
                     root
                         .walkTopDown()
-                        .onEnter { it == root || (it.name != "downloads" && inside(it, root)) }
+                        .onEnter {
+                            it == root ||
+                                (it.name != "downloads" && it !in measured && inside(it, root))
+                        }
                         .filter {
                             operation.ensureActive()
                             it.isFile && inside(it, root)

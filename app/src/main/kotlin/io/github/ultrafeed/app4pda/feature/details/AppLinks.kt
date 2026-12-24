@@ -1,8 +1,7 @@
-package io.github.ultrafeed.app4pda.feature.lookup.data
+package io.github.ultrafeed.app4pda.feature.details
 
 import android.content.Intent
 import androidx.core.net.toUri
-import io.github.ultrafeed.app4pda.feature.details.DetailsTab
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 

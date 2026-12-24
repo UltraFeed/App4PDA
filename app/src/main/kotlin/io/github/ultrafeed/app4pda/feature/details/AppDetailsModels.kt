@@ -1,7 +1,6 @@
 package io.github.ultrafeed.app4pda.feature.details
 
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
-import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadFile
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -25,10 +24,10 @@ data class DetailsFile(
     val topicId: Int,
     val postId: Int,
     val details: String,
-    val update: Boolean,
     val market: Boolean = false,
     val ruStore: Boolean = false,
     val packageName: String = "",
+    val versionCode: Long = 0,
 )
 
 data class DetailsSection(
@@ -76,17 +75,6 @@ data class AppDetailsUiState(
     val actionProblem: SourceProblem? = null,
     val tab: DetailsTab = DetailsTab.FORUM,
     val selectedFileId: String? = null,
-)
-
-data class PreparedDownload(
-    val url: String,
-    val name: String,
-    val topicId: Int,
-    val postId: Int,
-    val playPackage: String = "",
-    val playVersion: Long = 0,
-    val playFile: PlayDownloadFile? = null,
-    val storeSource: String = "play",
 )
 
 data class DetailsDebugStep(

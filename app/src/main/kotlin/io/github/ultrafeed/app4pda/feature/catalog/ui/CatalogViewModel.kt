@@ -7,12 +7,12 @@ import androidx.lifecycle.viewModelScope
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumSections
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicPreview
+import io.github.ultrafeed.app4pda.data.preferences.CatalogSort
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogApp
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogCategory
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogPage
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogQuery
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogRow
-import io.github.ultrafeed.app4pda.feature.catalog.CatalogSort
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogUiState
 import io.github.ultrafeed.app4pda.feature.catalog.data.CatalogRepository
 import io.github.ultrafeed.app4pda.feature.catalog.data.CatalogTopicPreviews
@@ -71,34 +71,12 @@ class CatalogViewModel(
                 ),
         )
 
-    private val previews =
-        CatalogTopicPreviews(
-            repository,
-            viewModelScope,
-        )
+    private val previews = CatalogTopicPreviews(repository)
     private var nextPageUrl: String? = null
     private var failedPage = 0
     private var failedContinuation: String? = null
     private var failedRows = emptyList<CatalogRow>()
     private val knownPreviews = mutableMapOf<Int, ForumTopicPreview?>()
-
-    suspend fun visibleTopics(
-        topics: List<Int>,
-    ) {
-        previews.loadVisible(
-            topics,
-            { state.value.rows.filterIsInstance<CatalogApp>() },
-        ) { loaded ->
-            knownPreviews.putAll(loaded)
-            mutableState.value =
-                state.value.copy(
-                    rows =
-                        state.value.rows.withTopicPreviews(
-                            loaded,
-                        ),
-                )
-        }
-    }
 
     init {
         refresh()
@@ -153,7 +131,6 @@ class CatalogViewModel(
 
     fun refresh() {
         queryScope.coroutineContext.cancelChildren()
-        previews.reset()
         knownPreviews.clear()
         nextPageUrl = null
         mutableState.value =
@@ -184,7 +161,15 @@ class CatalogViewModel(
         )
     }
 
+    fun dismissError() {
+        mutableState.value = state.value.copy(error = false)
+    }
+
     fun nextPage() {
+        if (state.value.failure != null) {
+            retry()
+            return
+        }
         if (!state.value.loading && state.value.hasMore && !state.value.error)
             load(
                 state.value.page + 1,
@@ -195,13 +180,15 @@ class CatalogViewModel(
         if (!state.value.loading)
             load(
                 failedPage,
-                failedContinuation,
-                failedRows,
+                manual = true,
+                next = failedContinuation,
+                previousRows = failedRows,
             )
     }
 
     private fun load(
         page: Int,
+        manual: Boolean = false,
         next: String? = nextPageUrl,
         previousRows: List<CatalogRow> = if (page == 0) emptyList() else state.value.rows,
     ) {
@@ -221,6 +208,7 @@ class CatalogViewModel(
         queryScope.launch {
             try {
                 val cached = repository.cached(query, page, continuation)
+                currentCoroutineContext().ensureActive()
                 cached?.let {
                     publishPage(it, previousRows, refreshing = true)
                 }
@@ -229,10 +217,16 @@ class CatalogViewModel(
                         query,
                         page,
                         continuation,
-                        background = cached != null,
+                        background = cached != null && !manual,
                     )
                 currentCoroutineContext().ensureActive()
                 publishPage(result, previousRows, refreshing = false)
+                previews.load(state.value.rows.filterIsInstance<CatalogApp>(), knownPreviews) {
+                    loaded ->
+                    mutableState.value =
+                        state.value.copy(rows = state.value.rows.withTopicPreviews(loaded))
+                    knownPreviews.putAll(loaded)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: IOException) {
