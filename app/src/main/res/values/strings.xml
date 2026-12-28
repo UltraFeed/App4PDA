@@ -36,6 +36,7 @@
     <string name="app_check_rustore">Учитывать обновления RuStore</string>
     <string name="forum_update_quota">Исчерпан лимит поиска форума. Повторная попытка доступна после %1$s.</string>
     <string name="forum_update_login">Для поиска на форуме нужен аккаунт. Добавьте его в Настройки → Аккаунты.</string>
+    <string name="forum_session_expired">Форум отклонил сессию поиска. Войдите заново в разделе «Настройки → Аккаунты» или выберите другой аккаунт.</string>
     <string name="forum_update_timeout">Форум не ответил за отведённое время.</string>
     <string name="forum_update_tls">Не удалось установить защищённое соединение с форумом.</string>
     <string name="forum_update_network">Не удалось выполнить запрос к форуму.</string>

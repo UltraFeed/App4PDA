@@ -229,6 +229,10 @@ internal constructor(
         private var failures = 0
         private var needsUser = false
         private var forumPaused = false
+        private var searchSessionExpired = false
+        private val requiresSignIn
+            get() = searchSessionExpired && failures == 1
+
         private var transportProblem: SourceProblem? = null
 
         suspend fun execute(): UpdateCheckResult {
@@ -264,7 +268,7 @@ internal constructor(
                 currentCoroutineContext().ensureActive()
                 LocalUpdateNotifications.publish(context, snapshot(), configuration, users)
                 when {
-                    needsUser -> UpdateCheckResult.USER_VERIFICATION_REQUIRED
+                    needsUser || requiresSignIn -> UpdateCheckResult.USER_VERIFICATION_REQUIRED
                     forumPaused && failures == 1 -> UpdateCheckResult.PAUSED
                     failures > 0 -> UpdateCheckResult.PARTIAL
                     else -> UpdateCheckResult.COMPLETED
@@ -327,7 +331,7 @@ internal constructor(
                             }
                     }
 
-                    automaticBindings && !app.bindingSearchCompleted ->
+                    automaticBindings && !searchSessionExpired && !app.bindingSearchCompleted ->
                         sources.forum.discover(app.key)
                 }
                 true
@@ -343,6 +347,7 @@ internal constructor(
         private suspend fun forumFailed(failure: Exception): Boolean {
             failed(UpdateSource.FORUM, failure)
             val forumFailure = failure as? ForumApiException
+            if (forumFailure?.reason == ForumFailure.SESSION_EXPIRED) searchSessionExpired = true
             transportProblem =
                 if (
                     forumFailure?.reason == ForumFailure.NETWORK ||

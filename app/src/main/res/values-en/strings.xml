@@ -36,6 +36,7 @@
     <string name="app_check_rustore">Include RuStore updates</string>
     <string name="forum_update_quota">Forum search limit reached. Try again after %1$s.</string>
     <string name="forum_update_login">Forum search requires an account. Add one in Settings → Accounts.</string>
+    <string name="forum_session_expired">The forum rejected the search session. Sign in again in Settings → Accounts or select another account.</string>
     <string name="forum_update_timeout">The forum did not respond in time.</string>
     <string name="forum_update_tls">Could not establish a secure connection to the forum.</string>
     <string name="forum_update_network">Could not complete a forum request.</string>

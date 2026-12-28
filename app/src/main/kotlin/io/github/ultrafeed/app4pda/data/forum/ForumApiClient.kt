@@ -39,6 +39,7 @@ enum class ForumFailure {
     PARSING,
     VERIFICATION_REQUIRED,
     LOGIN_REQUIRED,
+    SESSION_EXPIRED,
 }
 
 class ForumApiException(
@@ -89,7 +90,7 @@ private data class FilteredTopic(
     val parsedPage: ForumPage? = null,
 )
 
-private class ForumSearchSessionChanged : IOException() {
+private class ForumSearchSessionChanged : Exception() {
     private companion object {
         private const val serialVersionUID = 1L
     }
@@ -371,6 +372,8 @@ internal constructor(
         val response =
             transports.pages.fetchForumResponse(target, headers) { hop, session ->
                 forumHttpEvent(target, hop, session)
+                if (accountRequired && session && hop.rejectsSearchSession())
+                    rejectSearchSession(snapshot, settings.current)
             }
         currentCoroutineContext().ensureActive()
         context.validateForumResponse(response, validators)
@@ -410,6 +413,11 @@ internal fun validateSearchUrl(url: String, query: String, section: Int) {
                     section,
                 ),
     )
+}
+
+private fun rejectSearchSession(snapshot: SettingsValues, current: SettingsValues): Nothing {
+    if (current.session.cookies != snapshot.session.cookies) throw ForumSearchSessionChanged()
+    throw ForumApiException(ForumFailure.SESSION_EXPIRED, "Forum rejected search session")
 }
 
 internal fun requireSearchSession(
