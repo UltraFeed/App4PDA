@@ -1,6 +1,8 @@
 package io.github.ultrafeed.app4pda.core.network
 
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.AppPolicy
+import io.github.ultrafeed.app4pda.core.cookieSummary
 import io.github.ultrafeed.app4pda.data.forum.ForumUrls
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareRequest
@@ -88,6 +90,16 @@ private suspend fun HttpClient.readForumHop(
             }
         }
         .execute { response ->
+            val cookies =
+                cookieSummary(
+                    response.call.request.headers.getAll("Cookie").orEmpty(),
+                    response.headers.getAll("Set-Cookie").orEmpty(),
+                )
+            Logger.d(
+                "${method.value} HTTP ${response.status.value} host=${current.host} " +
+                    "length=${response.headers["Content-Length"]} retryAfter=${response.headers["Retry-After"]} $cookies",
+                tag = "ForumAccess",
+            )
             val redirect =
                 response.status.value in REDIRECT_CODES && response.headers["Location"] != null
             val bytes =

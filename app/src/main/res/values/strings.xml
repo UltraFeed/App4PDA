@@ -131,6 +131,7 @@
     <string name="play_anonymous">Google Play — анонимный доступ</string>
     <string name="play_obb">Данные OBB: Android может потребовать ручного размещения в каталоге OBB приложения.</string>
     <string name="play_paid">Анонимное скачивание доступно только для бесплатных приложений.</string>
+    <string name="play_missing_item">Google Play не вернул страницу приложения.</string>
     <string name="play_restricted">Приложение недоступно для этого устройства или региона.</string>
     <string name="crash_copied">Крашлог скопирован</string>
     <string name="crash_copy_failed">Не удалось скопировать полный отчёт. Используйте передачу файла.</string>

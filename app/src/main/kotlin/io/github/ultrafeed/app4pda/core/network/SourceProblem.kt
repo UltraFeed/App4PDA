@@ -5,11 +5,10 @@ import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.formatting.DisplayFormats
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumFailure
+import io.github.ultrafeed.app4pda.data.googleplay.PlaySourceException
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
-import java.net.ConnectException
 import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 interface HttpStatusFailure {
@@ -49,6 +48,8 @@ data class SourceProblem(
             val (code, message) =
                 when {
                     pause != null -> pause
+                    causes.any { it is PlaySourceException.MissingItem } ->
+                        "UNAVAILABLE" to context.getString(R.string.play_missing_item)
                     causes.any { it is SourceRateLimited } ->
                         "HTTP_429" to
                             context.getString(
@@ -78,9 +79,8 @@ data class SourceProblem(
                                 forumMessage(failure.reason),
                             )
 
-                    causes.any {
-                        it is UnknownHostException || it is ConnectException || it is IOException
-                    } -> "NETWORK" to context.getString(R.string.source_problem_network)
+                    causes.any { it is IOException } ->
+                        "NETWORK" to context.getString(R.string.source_problem_network)
 
                     failure is IllegalArgumentException || failure is IllegalStateException ->
                         "INVALID_RESPONSE" to

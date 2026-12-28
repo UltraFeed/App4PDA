@@ -224,12 +224,9 @@ class AppDetailsRepository(
             val publication = Mutex()
             coroutineScope {
                 val playJob = launch {
-                    if (
-                        !values.isGooglePlayCheckEnabled &&
-                            requestedSource != DetailsTab.GOOGLE_PLAY
-                    )
-                        return@launch
-                    val play = completePlay(sourceBase, pack, refreshStores)
+                    val playRequested = requestedSource == DetailsTab.GOOGLE_PLAY
+                    if (!values.isGooglePlayCheckEnabled && !playRequested) return@launch
+                    val play = completePlay(sourceBase, pack, refreshStores, playRequested)
                     publication.withLock {
                         completed = completed.withPlay(play)
                         publish(completed)
@@ -319,10 +316,26 @@ class AppDetailsRepository(
         else requested.ifBlank { summary?.packageName.orEmpty() }
     }
 
+    private fun missingPlayPage(
+        previous: DetailsSection?,
+        explicitlyRequested: Boolean,
+        failure: PlaySourceException.MissingItem,
+    ): DetailsSection? {
+        if (previous != null && !previous.error) return previous.copy(problem = null)
+        return if (explicitlyRequested)
+            context.failedStoreSection(
+                context.getString(R.string.source_google_play),
+                null,
+                failure,
+            )
+        else null
+    }
+
     internal suspend fun completePlay(
         loaded: LoadedDetails,
         packageName: String,
         refresh: Boolean = true,
+        explicitlyRequested: Boolean = false,
     ): LoadedDetails {
         val language = market.requestLocale().toLanguageTag()
         var market: DetailsSection? =
@@ -346,6 +359,8 @@ class AppDetailsRepository(
                 playFile(context, info)?.let(resultFiles::add)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (missing: PlaySourceException.MissingItem) {
+                market = missingPlayPage(market, explicitlyRequested, missing)
             } catch (_: PlaySourceException.NotFound) {
                 resultFiles.removeAll { it.market }
                 playPackage = null

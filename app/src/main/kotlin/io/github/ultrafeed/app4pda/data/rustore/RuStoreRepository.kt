@@ -4,7 +4,7 @@ import android.os.Build
 import android.os.SystemClock
 import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.AppPolicy
-import io.github.ultrafeed.app4pda.core.logHttp
+import io.github.ultrafeed.app4pda.core.logExchange
 import io.github.ultrafeed.app4pda.core.network.HttpStatusFailure
 import io.github.ultrafeed.app4pda.core.network.SharedRequests
 import io.github.ultrafeed.app4pda.core.network.SourceHttpException
@@ -320,15 +320,15 @@ class RuStoreRepository(
             call.enqueue(
                 object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
+                        Logger.w(
+                            "${call.request().method} ${call.request().url.encodedPath} failure=${e.javaClass.simpleName}",
+                            tag = "RuStore",
+                        )
                         if (continuation.isActive) continuation.resumeWithException(e)
                     }
 
                     override fun onResponse(call: Call, response: Response) {
-                        logHttp(
-                            "RuStore",
-                            response.code,
-                            "${call.request().method} ${call.request().url.encodedPath}",
-                        )
+                        response.logExchange("RuStore")
                         try {
                             val content = response.use {
                                 val failure =

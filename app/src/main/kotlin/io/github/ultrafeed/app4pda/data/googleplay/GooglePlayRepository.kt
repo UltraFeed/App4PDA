@@ -40,6 +40,7 @@ internal constructor(
                     try {
                         sessions.execute(locale, operation)
                     } catch (failure: PlayException) {
+                        logPlayFailure(locale, failure)
                         throw failure.asSourceFailure()
                     }
                 currentCoroutineContext().ensureActive()
@@ -47,11 +48,13 @@ internal constructor(
                 result
             } catch (error: IOException) {
                 currentCoroutineContext().ensureActive()
+                logPlayFailure(locale, error)
                 mutableStatus.value =
                     PlaySourceStatus(problem = error.message ?: "Google Play unavailable")
                 throw error
             } catch (error: IllegalArgumentException) {
                 currentCoroutineContext().ensureActive()
+                logPlayFailure(locale, error)
                 mutableStatus.value =
                     PlaySourceStatus(problem = error.message ?: "Google Play unavailable")
                 throw error
@@ -102,12 +105,13 @@ internal constructor(
     // The single-item overload turns an empty successful response into NotFound.
     private suspend fun requestDetails(packageName: String, locale: Locale): PlayAppDetails =
         request(locale) { client ->
-            client.apps
-                .details(listOf(packageName), ItemFields.FULL)
-                .singleOrNull { it.packageName == packageName }
-                ?.toPlayDetails()
-                ?: throw PlaySourceException.Unavailable("Missing Google Play item")
-        }
+            val matches =
+                client.loggedDetails(listOf(packageName), locale).filter {
+                    it.packageName == packageName
+                }
+            require(matches.size <= 1) { "Duplicate Google Play item" }
+            matches.firstOrNull()?.toPlayDetails()
+        } ?: throw PlaySourceException.MissingItem()
 
     private suspend fun englishDescription(
         requested: PlayAppDetails,
@@ -155,7 +159,7 @@ internal constructor(
             try {
                 val found =
                     request(locale) { client ->
-                        client.apps.details(chunk, ItemFields.FULL).map(App::toPlayDetails)
+                        client.loggedDetails(chunk, locale).map(App::toPlayDetails)
                     }
                 requireCurrentLanguage(locale)
                 val matched = found.filter { it.release.packageName in chunk }
@@ -245,6 +249,27 @@ private fun AppFile.toDownloadFile() =
         sha256,
         sha1,
     )
+
+private fun logPlayFailure(locale: Locale, failure: Throwable) {
+    val chain =
+        generateSequence(failure) { it.cause }
+            .take(8)
+            .joinToString(" → ") { it.javaClass.simpleName }
+    Logger.w(
+        "locale=${locale.toLanguageTag()} failure=$chain origin=${failure.stackTrace.firstOrNull()}",
+        tag = "GooglePlay",
+    )
+}
+
+private suspend fun PlayClient.loggedDetails(packages: List<String>, locale: Locale): List<App> {
+    val label = "details locale=${locale.toLanguageTag()} requested=$packages"
+    Logger.d(label, tag = "GooglePlay")
+    val items = apps.details(packages, ItemFields.FULL)
+    val missing = packages - items.map { it.packageName }.toSet()
+    val result = items.joinToString { "${it.packageName}:${it.versionCode}(${it.restriction})" }
+    Logger.d("$label returned=[$result] missing=$missing", tag = "GooglePlay")
+    return items
+}
 
 internal fun PlayException.asSourceFailure(): IOException =
     when (this) {

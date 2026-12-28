@@ -85,6 +85,12 @@ sealed class PlaySourceException(message: String) : IOException(message) {
         override val httpStatus: Int = 429
     }
 
+    class MissingItem : PlaySourceException("Missing Google Play item") {
+        private companion object {
+            private const val serialVersionUID = 1L
+        }
+    }
+
     class Unavailable(message: String) : PlaySourceException(message) {
         private companion object {
             private const val serialVersionUID = 1L

@@ -7,6 +7,53 @@ import io.github.ultrafeed.app4pda.core.formatting.DisplayFormats
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import okhttp3.Response
+
+internal fun Response.logExchange(tag: String) {
+    generateSequence(this) { it.priorResponse }
+        .toList()
+        .asReversed()
+        .forEachIndexed { hop, response ->
+            val request = response.request
+            val duration = response.receivedResponseAtMillis - response.sentRequestAtMillis
+            val cookies = cookieSummary(request.headers("Cookie"), response.headers("Set-Cookie"))
+            logHttp(
+                tag,
+                response.code,
+                "${request.method} ${request.url.host}${request.url.encodedPath} hop=$hop duration=${duration}ms " +
+                    "language=${request.header("Accept-Language")} type=${response.header("Content-Type")} " +
+                    "length=${response.header("Content-Length")} retryAfter=${response.header("Retry-After")} $cookies",
+            )
+        }
+}
+
+private const val MAX_COOKIE_NAME_LENGTH = 64
+
+internal fun cookieSummary(sent: List<String>, received: List<String>): String {
+    fun name(pair: String): String =
+        pair.substringBefore('=', "").trim().take(MAX_COOKIE_NAME_LENGTH)
+    val outgoing = sent.flatMap { it.split(';') }.map(::name).filter(String::isNotBlank)
+    val incoming = received.map { header ->
+        val fields = header.split(';')
+        val flags =
+            fields
+                .drop(1)
+                .map { it.trim().lowercase() }
+                .filter {
+                    it in
+                        setOf(
+                            "secure",
+                            "httponly",
+                            "samesite=strict",
+                            "samesite=lax",
+                            "samesite=none",
+                            "max-age=0",
+                        )
+                }
+        "${name(fields.first())}($flags)"
+    }
+    return "sentCookies=$outgoing receivedCookies=$incoming"
+}
 
 internal fun logHttp(tag: String, code: Int, detail: String) {
     val prefix = if (code < 0) "Error" else "HTTP"

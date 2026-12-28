@@ -131,6 +131,7 @@
     <string name="play_anonymous">Google Play — anonymous access</string>
     <string name="play_obb">OBB data: Android may require manual placement in the app’s OBB directory.</string>
     <string name="play_paid">Anonymous downloads are available only for free applications.</string>
+    <string name="play_missing_item">Google Play did not return this app’s page.</string>
     <string name="play_restricted">This application is unavailable for this device or region.</string>
     <string name="crash_copied">Crash report copied</string>
     <string name="crash_copy_failed">Could not copy the full report. Share the file instead.</string>

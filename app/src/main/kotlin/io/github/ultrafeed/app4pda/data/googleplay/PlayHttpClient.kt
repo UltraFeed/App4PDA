@@ -1,7 +1,7 @@
 package io.github.ultrafeed.app4pda.data.googleplay
 
 import io.github.ultrafeed.app4pda.core.AppPolicy
-import io.github.ultrafeed.app4pda.core.logHttp
+import io.github.ultrafeed.app4pda.core.logExchange
 import io.github.ultrafeed.app4pda.core.network.retryAfterMillis
 import io.ktor.http.HttpStatusCode
 import java.util.concurrent.TimeUnit
@@ -27,12 +27,7 @@ internal class PlayHttpClient : Interceptor {
 
         val request = chain.request()
         val response = chain.proceed(request)
-        val language = request.header("Accept-Language")?.let { " · $it" }.orEmpty()
-        logHttp(
-            "GooglePlay",
-            response.code,
-            "${request.method} ${request.url.encodedPath}$language",
-        )
+        response.logExchange("GooglePlay")
         if (response.code == HttpStatusCode.TooManyRequests.value) {
             val now = System.currentTimeMillis()
             val delay =
