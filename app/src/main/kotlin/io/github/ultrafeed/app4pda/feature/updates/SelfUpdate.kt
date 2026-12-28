@@ -3,8 +3,8 @@ package io.github.ultrafeed.app4pda.feature.updates
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
+import co.touchlab.kermit.Logger
 import com.ketch.Status
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.files.verifyFile
@@ -128,7 +128,7 @@ internal class SelfUpdate(
     }
 
     private fun report(failure: Exception, visible: Boolean) {
-        Log.w("SelfUpdate", "GitHub update failed", failure)
+        Logger.w(tag = "SelfUpdate", messageString = "GitHub update failed", throwable = failure)
         if (visible) mutableState.value = UpdateState.Message(R.string.self_update_failed)
     }
 

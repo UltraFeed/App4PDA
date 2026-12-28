@@ -4,7 +4,6 @@ import android.R as AndroidR
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.MainActivity
 import io.github.ultrafeed.app4pda.app.shell.ScreenFrame
@@ -187,7 +187,7 @@ private inline fun MainActivity.downloadAction(action: () -> Unit) {
 }
 
 private fun MainActivity.downloadFailure(failure: Throwable) {
-    Log.w("Downloads", "External file action failed", failure)
+    Logger.w(tag = "Downloads", messageString = "External file action failed", throwable = failure)
     Toast.makeText(
             this,
             SourceProblem.from(this, "Downloads", failure).description,

@@ -2,8 +2,9 @@ package io.github.ultrafeed.app4pda.data.rustore
 
 import android.os.Build
 import android.os.SystemClock
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.AppPolicy
+import io.github.ultrafeed.app4pda.core.logHttp
 import io.github.ultrafeed.app4pda.core.network.HttpStatusFailure
 import io.github.ultrafeed.app4pda.core.network.SharedRequests
 import io.github.ultrafeed.app4pda.core.network.SourceHttpException
@@ -149,7 +150,7 @@ class RuStoreRepository(
         // The package API rejects single-segment Android identifiers with HTTP 400.
         val names = requested.filter { '.' in it }
         if (names.isEmpty()) return RuStoreBatch(emptyMap(), requested.toSet())
-        Log.d("RuStore", "Batch packages=${names.joinToString()}")
+        Logger.d(tag = "RuStore", messageString = "Batch count=${names.size}")
         val found =
             json.decodeFromString<List<RuStoreListing>>(
                 request(
@@ -303,9 +304,10 @@ class RuStoreRepository(
                     .header("ruStoreVerName", AppPolicy.RUSTORE_CLIENT_NAME)
                     .header("androidSdkVer", Build.VERSION.SDK_INT.toString())
                     .build()
-            Log.d(
-                "RuStore",
-                "Start ${request.method} ${request.url.encodedPath} elapsed=${SystemClock.elapsedRealtime()}",
+            Logger.d(
+                tag = "RuStore",
+                messageString =
+                    "Start ${request.method} ${request.url.encodedPath} elapsed=${SystemClock.elapsedRealtime()}",
             )
             val call = client.newCall(request)
             call
@@ -322,9 +324,10 @@ class RuStoreRepository(
                     }
 
                     override fun onResponse(call: Call, response: Response) {
-                        Log.d(
+                        logHttp(
                             "RuStore",
-                            "HTTP ${call.request().method} ${call.request().url.encodedPath} status=${response.code}",
+                            response.code,
+                            "${call.request().method} ${call.request().url.encodedPath}",
                         )
                         try {
                             val content = response.use {

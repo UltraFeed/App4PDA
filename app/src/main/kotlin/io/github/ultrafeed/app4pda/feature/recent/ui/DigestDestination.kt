@@ -1,6 +1,5 @@
 package io.github.ultrafeed.app4pda.feature.recent.ui
 
-import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +25,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.navigation.AppDestination
 import io.github.ultrafeed.app4pda.app.navigation.ScrollToTopOnReselection
@@ -95,7 +95,11 @@ class DigestViewModel(
     }
 
     private fun failed(failure: Throwable) {
-        Log.w("ForumDigest", "Digest operation failed", failure)
+        Logger.w(
+            tag = "ForumDigest",
+            messageString = "Digest operation failed",
+            throwable = failure,
+        )
         if ("${failure.javaClass.name}:${failure.message}" !in dismissed)
             mutableState.update {
                 it.copy(

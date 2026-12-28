@@ -8,7 +8,6 @@ import io.github.ultrafeed.app4pda.feature.settings.SettingId
 import io.github.ultrafeed.app4pda.feature.settings.SettingKind
 import io.github.ultrafeed.app4pda.feature.settings.SettingsSnapshot
 import io.github.ultrafeed.app4pda.feature.settings.data.SettingsRepository
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -25,15 +24,11 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val actionFailed: Boolean = false,
     val cacheClearFailed: Boolean = false,
-    val confirmLog: Boolean = false,
-    val preparingLog: Boolean = false,
-    val preparedLog: String? = null,
 )
 
 class SettingsViewModel(
     private val repository: SettingsRepository,
     private val savedState: SavedStateHandle,
-    prepareLogFile: suspend () -> File = repository::prepareSessionLog,
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow(
@@ -49,8 +44,6 @@ class SettingsViewModel(
         )
     val state: StateFlow<SettingsUiState> = mutableState.asStateFlow()
 
-    val log: SettingsLog = SettingsLog(viewModelScope, savedState, mutableState, prepareLogFile)
-
     init {
         viewModelScope.launch {
             repository.snapshots.collect {
@@ -58,7 +51,6 @@ class SettingsViewModel(
             }
         }
         refreshCaches()
-        if (savedState.get<Boolean>("confirm_log") == true) log.confirm()
     }
 
     fun toggle(key: SettingId) {

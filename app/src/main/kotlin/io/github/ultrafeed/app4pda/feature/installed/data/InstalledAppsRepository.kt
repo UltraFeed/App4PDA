@@ -3,7 +3,7 @@ package io.github.ultrafeed.app4pda.feature.installed.data
 import android.app.Application
 import android.content.Context
 import android.database.SQLException
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
 import io.github.ultrafeed.app4pda.core.network.SourceRateLimited
@@ -20,6 +20,7 @@ import io.github.ultrafeed.app4pda.feature.installed.InstalledAppsState
 import io.github.ultrafeed.app4pda.feature.installed.UpdateSource
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -63,7 +64,11 @@ internal constructor(
             coroutineScope.coroutineContext +
                 SupervisorJob(coroutineScope.coroutineContext[Job]) +
                 CoroutineExceptionHandler { _, failure ->
-                    Log.w("AppUpdates", "Update operation failed", failure)
+                    Logger.w(
+                        tag = "AppUpdates",
+                        messageString = "Update operation failed",
+                        throwable = failure,
+                    )
                     mutableState.update {
                         it.copy(
                             errors =
@@ -141,32 +146,27 @@ internal constructor(
     internal suspend fun reportFailure(source: UpdateSource, failure: Throwable) {
         if (failure is CancellationException) throw failure
         currentCoroutineContext().ensureActive()
-        Log.w(
-            "AppUpdates",
-            "$source: ${forumFailureKey(failure)}\n" + failure.stackTrace.joinToString("\n"),
+        val problem =
+            if (source == UpdateSource.FORUM)
+                SourceProblem.from(context, "4PDA", failure)
+                    .copy(description = forumUpdateError(context, failure))
+            else SourceProblem.from(context, source.name, failure)
+        Logger.w(
+            "${problem.code} · ${problem.description}",
+            throwable = failure,
+            tag = "AppUpdates",
         )
         val key = forumFailureKey(failure)
         failureKeys[source] = key
         if (dismissedFailures[source] == key) return
-        mutableState.update {
-            it.copy(
-                errors =
-                    it.errors +
-                        (source to
-                            if (source == UpdateSource.FORUM)
-                                SourceProblem.from(
-                                        context,
-                                        "4PDA",
-                                        failure,
-                                    )
-                                    .copy(description = forumUpdateError(context, failure))
-                            else
-                                SourceProblem.from(
-                                    context,
-                                    source.name,
-                                    failure,
-                                )),
-            )
+        mutableState.update { it.copy(errors = it.errors + (source to problem)) }
+    }
+
+    private fun clearRecoveredForumError(previous: SourceProblem) {
+        mutableState.update { state ->
+            if (state.errors[UpdateSource.FORUM] === previous)
+                state.copy(errors = state.errors - UpdateSource.FORUM)
+            else state
         }
     }
 
@@ -229,6 +229,7 @@ internal constructor(
         private var failures = 0
         private var needsUser = false
         private var forumPaused = false
+        private var transportProblem: SourceProblem? = null
 
         suspend fun execute(): UpdateCheckResult {
             mutableState.update { it.copy(loading = true, errors = emptyMap(), completed = 0) }
@@ -320,10 +321,10 @@ internal constructor(
                                 System.currentTimeMillis() - app.forum.fetchedAt >
                                     AppPolicy.LINKED_TOPIC_INTERVAL_MILLIS
                         )
-                            sources.forum.refreshLinked(
-                                app.key,
-                                app.forum.topicId,
-                            )
+                            if (sources.forum.refreshLinked(app.key, app.forum.topicId)) {
+                                transportProblem?.let(::clearRecoveredForumError)
+                                transportProblem = null
+                            }
                     }
 
                     automaticBindings && !app.bindingSearchCompleted ->
@@ -342,6 +343,13 @@ internal constructor(
         private suspend fun forumFailed(failure: Exception): Boolean {
             failed(UpdateSource.FORUM, failure)
             val forumFailure = failure as? ForumApiException
+            transportProblem =
+                if (
+                    forumFailure?.reason == ForumFailure.NETWORK ||
+                        failure is SocketTimeoutException
+                )
+                    mutableState.value.errors[UpdateSource.FORUM]
+                else null
             scheduleForumResume(forumFailure)
             return forumFailure?.let {
                 it.statusCode !in

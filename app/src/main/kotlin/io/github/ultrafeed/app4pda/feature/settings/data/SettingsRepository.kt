@@ -13,14 +13,12 @@ import io.github.ultrafeed.app4pda.core.images.ImageOrigin
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsDefaults
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
-import io.github.ultrafeed.app4pda.data.reports.CrashReports
 import io.github.ultrafeed.app4pda.feature.installed.InstalledCardAppearance
 import io.github.ultrafeed.app4pda.feature.installed.data.UpdateSchedule
 import io.github.ultrafeed.app4pda.feature.settings.SettingId
 import io.github.ultrafeed.app4pda.feature.settings.SettingItem
 import io.github.ultrafeed.app4pda.feature.settings.SettingKind
 import io.github.ultrafeed.app4pda.feature.settings.SettingsSnapshot
-import java.io.File
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +35,6 @@ class SettingsRepository(
     context: Context,
     private val settings: AppSettings,
     private val cache: AppCacheMaintenance,
-    private val crashReports: CrashReports,
 ) : AutoCloseable {
     private val context = context.applicationContext
     private val definitions
@@ -115,7 +112,6 @@ class SettingsRepository(
                     !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                         checked(SettingId.USE_SYSTEM_ACCENT))
 
-            SettingId.SEND_LOG -> enabled = values.isExtendedLoggingEnabled
             SettingId.CLEAR_CACHE -> {
                 val bytes = cacheBytes
                 summary =
@@ -170,8 +166,7 @@ class SettingsRepository(
     }
 
     private fun unavailableSummary(item: SettingItem, fallback: String): String {
-        val required =
-            item.dependency ?: if (item.key == SettingId.SEND_LOG) SettingId.EXTENDED_LOG else null
+        val required = item.dependency
         return when {
             item.key == SettingId.LAUNCHER_ICON ->
                 context.getString(R.string.launcher_icon_unavailable)
@@ -231,8 +226,6 @@ class SettingsRepository(
             }
         check(completed == true) { context.getString(R.string.cache_clear_incomplete) }
     }
-
-    suspend fun prepareSessionLog(): File = crashReports.prepareSessionLog()
 
     override fun close() {
         scope.cancel()

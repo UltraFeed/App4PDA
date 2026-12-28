@@ -2,7 +2,7 @@ package io.github.ultrafeed.app4pda.data.digest
 
 import android.content.Context
 import android.os.SystemClock
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.images.AppImageSource
 import io.github.ultrafeed.app4pda.core.images.AppImages
@@ -105,7 +105,11 @@ class ForumDigest(
             try {
                 cache.flush()
             } catch (failure: IOException) {
-                Log.w("ForumDigest", "Could not persist previews", failure)
+                Logger.w(
+                    tag = "ForumDigest",
+                    messageString = "Could not persist previews",
+                    throwable = failure,
+                )
             }
         }
 

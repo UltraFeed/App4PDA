@@ -3,8 +3,8 @@ package io.github.ultrafeed.app4pda.feature.settings.data
 import android.content.Context
 import android.database.SQLException
 import android.os.SystemClock
-import android.util.Log
 import android.webkit.WebView
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.images.AppImages
 import io.github.ultrafeed.app4pda.core.images.ImageOrigin
 import io.github.ultrafeed.app4pda.data.digest.ForumDigest
@@ -69,7 +69,7 @@ class AppCacheMaintenance(
         val failures = mutableListOf<Exception>()
         suspend fun attempt(owner: String, action: suspend () -> Unit) {
             val started = SystemClock.elapsedRealtime()
-            Log.d("CacheClear", "$owner started")
+            Logger.d(tag = "CacheClear", messageString = "$owner started")
             try {
                 action()
             } catch (cancelled: CancellationException) {
@@ -83,9 +83,10 @@ class AppCacheMaintenance(
             } catch (failure: SecurityException) {
                 failures += failure
             } finally {
-                Log.d(
-                    "CacheClear",
-                    "$owner completed after ${SystemClock.elapsedRealtime() - started}ms",
+                Logger.d(
+                    tag = "CacheClear",
+                    messageString =
+                        "$owner completed after ${SystemClock.elapsedRealtime() - started}ms",
                 )
             }
         }

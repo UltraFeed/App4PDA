@@ -19,6 +19,8 @@ Keep `core` and `data` independent of feature imports. Shared digest and crash r
 
 ### Navigation and installed apps
 
+- Settings opens Diagnostics as a full page. Use Kermit for application events in all builds. Keep a bounded, in-memory session log, redact sensitive fields before display, and export detailed redacted Logcat for the current process only on explicit Share, independent of UI filters. Never collect other processes or persist a history of sessions.
+
 - Home, Digest, Catalog, Downloads, and Settings each retain a back stack. Reselecting a section returns to its root and scrolls the current page to the top without a network refresh. Honor reduced motion and keep nested titles and Back. Accounts and Hidden apps are directly accessible in Settings. App sorting is under Appearance and defaults to Name. Import and export belong under Data and storage.
 - Use the themed Material 3 surfaces, system font, accent preferences, and standard controls. Root destinations omit redundant titles. Preserve mini-card layout and device → 4PDA → Google Play → RuStore version order. A disabled source contributes neither its version row nor updates. Only the device version uses status colors. Keep a single launcher alias active and preserve the selected icon.
 - Manual Home refresh uses the Expressive pull indicator and one threshold haptic. Automatic progress scrolls with the cards. Show one indicator per operation and retain visible feedback when motion is disabled.

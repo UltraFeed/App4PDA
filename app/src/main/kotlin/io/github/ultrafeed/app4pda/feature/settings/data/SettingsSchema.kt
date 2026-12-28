@@ -44,7 +44,7 @@ internal fun Context.rootSettings(): List<SettingItem> =
             SettingId.NOTIFY to SettingsPage.NOTIFICATIONS,
             SettingId.DOWNLOAD to SettingsPage.DOWNLOADS,
             SettingId.CACHE to SettingsPage.CACHE,
-            SettingId.ADVANCED to SettingsPage.ADVANCED,
+            SettingId.DIAGNOSTICS to SettingsPage.DIAGNOSTICS,
         )
         .flatMap { (id, page) ->
             val screen =
@@ -296,30 +296,15 @@ internal fun Context.downloadsSettings(): List<SettingItem> =
 internal fun Context.advancedSettings(): List<SettingItem> =
     listOf(
         SettingItem(
-            SettingId.EXTENDED_LOG,
-            SettingsPage.ADVANCED,
-            getString(R.string.settings_extended_extended_log),
-            SettingKind.SWITCH,
-            summary = getString(R.string.settings_need_restart),
-        ),
-        SettingItem(
-            SettingId.SEND_LOG,
-            SettingsPage.ADVANCED,
-            getString(R.string.settings_extended_send_log),
-            SettingKind.ACTION,
-            summary = getString(R.string.settings_extended_send_log_ext),
-            action = SettingAction.SEND_LOG,
-        ),
-        SettingItem(
             SettingId.GITHUB,
-            SettingsPage.ADVANCED,
+            SettingsPage.ROOT,
             getString(R.string.source_github),
             SettingKind.ACTION,
             action = SettingAction.GITHUB,
         ),
         SettingItem(
             SettingId.CHECK_SELF_UPDATE,
-            SettingsPage.ADVANCED,
+            SettingsPage.ROOT,
             getString(R.string.self_update_check),
             SettingKind.ACTION,
             enabled = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0,

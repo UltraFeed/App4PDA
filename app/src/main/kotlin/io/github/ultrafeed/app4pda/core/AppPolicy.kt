@@ -2,6 +2,7 @@ package io.github.ultrafeed.app4pda.core
 
 /** Operational limits. UI dimensions and protocol identifiers remain with their own models. */
 object AppPolicy {
+    const val LOG_LINES = 1500
     val digestIssueCounts: IntRange = 1..6
 
     /** Check for a new App4PDA release at most once per day on foreground entry. */

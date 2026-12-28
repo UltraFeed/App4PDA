@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class SettingsPage(@StringRes val title: Int) {
     ROOT(R.string.settings),
+    DIAGNOSTICS(R.string.settings_diagnostics),
     APPEARANCE(R.string.settings_ui),
     SOURCES(R.string.settings_sources),
     DOWNLOADS(
@@ -17,7 +18,6 @@ enum class SettingsPage(@StringRes val title: Int) {
     ),
     NOTIFICATIONS(R.string.settings_notify),
     CACHE(R.string.settings_data_cache),
-    ADVANCED(R.string.settings_diagnostics),
     ACCOUNTS(
         R.string.forum_accounts,
     ),
@@ -28,7 +28,6 @@ enum class SettingAction {
     NOTIFICATION_SETTINGS,
     GITHUB,
     CHECK_SELF_UPDATE,
-    SEND_LOG,
     CLEAR_CACHE,
     EXPORT_BACKUP,
     IMPORT_BACKUP,
@@ -72,8 +71,7 @@ enum class SettingId(val storageKey: String) {
     NO_CALC_SIGNATYRE_APP_BEFOR_INSTALL(
         "no_calc_signatyre_app_befor_install",
     ),
-    EXTENDED_LOG("extended_log"),
-    SEND_LOG("send_log"),
+    DIAGNOSTICS("diagnostics"),
     EXPORT_BACKUP("export_backup"),
     IMPORT_BACKUP(
         "import_backup",
@@ -89,8 +87,7 @@ enum class SettingId(val storageKey: String) {
     SOURCES("sources"),
     CACHE(
         "cache",
-    ),
-    ADVANCED("diagnostics");
+    );
 
     override fun toString(): String = storageKey
 }

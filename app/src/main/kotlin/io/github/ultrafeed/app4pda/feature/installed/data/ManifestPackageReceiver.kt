@@ -3,7 +3,7 @@ package io.github.ultrafeed.app4pda.feature.installed.data
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -50,6 +50,10 @@ class ManifestPackageReceiver : BroadcastReceiver(), KoinComponent {
     }
 
     private fun logSettingsFailure(error: Exception) {
-        Log.e("PackageReceiver", "Cannot read settings for package refresh", error)
+        Logger.e(
+            tag = "PackageReceiver",
+            messageString = "Cannot read settings for package refresh",
+            throwable = error,
+        )
     }
 }

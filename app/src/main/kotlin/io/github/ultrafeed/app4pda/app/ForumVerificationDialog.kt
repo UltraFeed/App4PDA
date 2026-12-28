@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -47,20 +46,19 @@ internal fun ForumVerificationDialog() {
         }
     }
     val request by ForumVerification.requests.collectAsState()
-    val context = LocalContext.current
     request?.let { current ->
         key(current) {
             DisposableEffect(current) {
                 onDispose {
                     if (!current.result.isCompleted) {
-                        forumAccessEvent(context, "verification-disposed", current.url)
+                        forumAccessEvent("verification-disposed", current.url)
                         current.result.complete(null)
                     }
                 }
             }
             Dialog(
                 onDismissRequest = {
-                    forumAccessEvent(context, "verification-cancelled", current.url)
+                    forumAccessEvent("verification-cancelled", current.url)
                     current.result.complete(null)
                 },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -104,7 +102,7 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
     }
 
     override fun onPageFinished(view: WebView, url: String) {
-        forumAccessEvent(view.context, "verification-finished", url)
+        forumAccessEvent("verification-finished", url)
         inspectPage(view, url, finished = true)
     }
 
@@ -114,7 +112,6 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
         response: WebResourceResponse,
     ) {
         forumAccessEvent(
-            view.context,
             if (request.isForMainFrame) "verification-main-http" else "verification-resource-http",
             request.url.toString(),
             response.statusCode,
@@ -139,7 +136,6 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
         error: WebResourceError,
     ) {
         forumAccessEvent(
-            view.context,
             if (request.isForMainFrame) "verification-main-error"
             else "verification-resource-error",
             request.url.toString(),
@@ -167,7 +163,7 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
                         .split(';')
                         .map(String::trim)
                         .firstOrNull { it.startsWith("cf_clearance=") }
-                forumAccessEvent(view.context, "verification-ready", url)
+                forumAccessEvent("verification-ready", url)
                 verification.result.complete(cookie.orEmpty())
             }
         }

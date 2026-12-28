@@ -6,10 +6,7 @@
     <cache-path
         name="crash_reports"
         path="crash-reports/" />
-    <external-files-path
+    <cache-path
         name="logs"
-        path="Download/logs/" />
-    <files-path
-        name="internal_logs"
-        path="downloads/logs/" />
+        path="logs/" />
 </paths>

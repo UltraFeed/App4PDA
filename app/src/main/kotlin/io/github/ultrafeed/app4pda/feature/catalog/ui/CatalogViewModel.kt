@@ -1,9 +1,9 @@
 package io.github.ultrafeed.app4pda.feature.catalog.ui
 
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumSections
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicPreview
@@ -263,14 +263,14 @@ class CatalogViewModel(
     private suspend fun searchFailed(error: Throwable) {
         currentCoroutineContext().ensureActive()
         if (error is ForumApiException)
-            Log.w(
-                "ForumSearch",
-                "Failure ${error.reason}, HTTP ${error.statusCode}",
+            Logger.w(
+                tag = "ForumSearch",
+                messageString = "Failure ${error.reason}, HTTP ${error.statusCode}",
             )
         else
-            Log.w(
-                "ForumSearch",
-                "Failure type ${error.javaClass.simpleName}",
+            Logger.w(
+                tag = "ForumSearch",
+                messageString = "Failure type ${error.javaClass.simpleName}",
             )
         mutableState.value =
             state.value.copy(

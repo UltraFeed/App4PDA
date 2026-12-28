@@ -2,7 +2,7 @@ package io.github.ultrafeed.app4pda.feature.auth.data
 
 import android.content.Context
 import android.text.Html
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.network.SourceHttpException
 import io.github.ultrafeed.app4pda.core.network.SourceProblem
@@ -217,16 +217,18 @@ internal constructor(
 
     private suspend fun fetchCaptcha(rules: SettingsValues): ForumCaptcha {
         val url = rules.rules["login_url"]
-        Log.d("ForumAuth", "Requesting login form")
+        Logger.d(tag = "ForumAuth", messageString = "Requesting login form")
         var response = transport.execute(authRequest(context, url))
         if (isForumChallenge(response.mitigated, response.html)) {
-            Log.d("ForumAuth", "Login form requires Cloudflare verification")
+            Logger.d(
+                tag = "ForumAuth",
+                messageString = "Login form requires Cloudflare verification",
+            )
             if (ForumVerification.verify(url))
                 response = transport.execute(authRequest(context, url))
         }
         currentCoroutineContext().ensureActive()
         forumAccessEvent(
-            context,
             "captcha-form",
             rules.rules["login_url"],
             response.code,

@@ -3,7 +3,7 @@ package io.github.ultrafeed.app4pda.feature.downloads.data
 import android.content.Context
 import android.database.SQLException
 import android.util.AtomicFile
-import android.util.Log
+import co.touchlab.kermit.Logger
 import com.ketch.DownloadModel
 import com.ketch.Ketch
 import com.ketch.Status
@@ -118,7 +118,11 @@ internal class DeliveryTransfers(
             currentCoroutineContext().ensureActive()
             if (group.control() == DeliveryState.PREPARING) group.control(DeliveryState.FAILED)
         }
-        Log.e("Downloads", "Delivery preparation failed", failure)
+        Logger.e(
+            tag = "Downloads",
+            messageString = "Delivery preparation failed",
+            throwable = failure,
+        )
     }
 
     private suspend fun prepare(group: PlayDownloadGroup, delivery: List<PlayDownloadFile>) {

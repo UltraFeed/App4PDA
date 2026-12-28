@@ -10,7 +10,7 @@ import io.github.ultrafeed.app4pda.data.forum.ForumInfo
 import io.github.ultrafeed.app4pda.data.forum.ForumTopicSearchPage
 import io.github.ultrafeed.app4pda.data.forum.resolveForumPackage
 import io.ktor.http.HttpStatusCode
-import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -63,9 +63,11 @@ internal constructor(
         }
     }
 
-    suspend fun refreshLinked(key: String, topic: Int) {
-        val expected = database.users().installed(key) ?: return
-        if (expected.forum.topicId != topic || expected.preferences.hidden) return
+    suspend fun refreshLinked(key: String, topic: Int): Boolean {
+        val expected =
+            database.users().installed(key)?.takeIf {
+                it.forum.topicId == topic && !it.preferences.hidden
+            } ?: return false
         try {
             records.sources.applyForum(expected, load(topic), confirmPackage = false)
         } catch (failure: ForumApiException) {
@@ -76,6 +78,7 @@ internal constructor(
                 throw failure
             records.sources.recordMissingTopic(expected)
         }
+        return true
     }
 
     private suspend fun discoverNow(key: String) {
@@ -130,7 +133,7 @@ internal constructor(
                 currentCoroutineContext().ensureActive()
                 check(it.topicId == topic) { "Forum response does not match requested topic" }
             }
-        } ?: throw IOException("Forum topic timed out")
+        } ?: throw SocketTimeoutException("Forum topic timed out")
 }
 
 internal fun InstalledRecord?.matchesBinding(

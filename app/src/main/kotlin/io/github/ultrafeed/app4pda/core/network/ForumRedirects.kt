@@ -13,6 +13,18 @@ import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
+internal class ForumRedirectException(message: String) : IOException(message) {
+    private companion object {
+        private const val serialVersionUID = 1L
+    }
+}
+
+internal class ForumReadException(val status: Int, cause: IOException) : IOException(cause) {
+    private companion object {
+        private const val serialVersionUID = 1L
+    }
+}
+
 /**
  * GET/HEAD only: auth POST responses deliberately retain their separate, non-following contract.
  */
@@ -31,7 +43,7 @@ internal suspend fun HttpClient.readForumResponse(
     repeat(maxRedirects + 1) { followed ->
         currentCoroutineContext().ensureActive()
         if (!visited.add(current.newBuilder().fragment(null).build().toString()))
-            throw IOException(
+            throw ForumRedirectException(
                 "Forum redirect loop",
             )
         val response = readForumHop(current, original, method, headers, onResponse)
@@ -52,7 +64,7 @@ private fun nextForumHop(current: HttpUrl, location: String, followed: Int, limi
             next.scheme != current.scheme -> "Forum redirect changes protocol"
             else -> null
         }
-    if (failure != null) throw IOException(failure)
+    if (failure != null) throw ForumRedirectException(failure)
     return ForumUrls.normalize("${checkNotNull(next)}").toHttpUrl()
 }
 
@@ -84,7 +96,13 @@ private suspend fun HttpClient.readForumHop(
                     // next hop.
                     response.cancel("Response body is not needed")
                     byteArrayOf()
-                } else response.bodyAsBytes()
+                } else
+                    try {
+                        response.bodyAsBytes()
+                    } catch (failure: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        throw ForumReadException(response.status.value, failure)
+                    }
             ForumHttpResponse(
                 response.status.value,
                 response.status.description,

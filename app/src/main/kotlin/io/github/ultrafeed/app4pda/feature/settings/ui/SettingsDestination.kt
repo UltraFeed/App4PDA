@@ -5,23 +5,17 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.MainActivity
 import io.github.ultrafeed.app4pda.app.navigation.AppDestination
 import io.github.ultrafeed.app4pda.app.navigation.AppEntry
-import io.github.ultrafeed.app4pda.app.navigation.LocalEntryActive
 import io.github.ultrafeed.app4pda.app.navigation.OnScreenResume
 import io.github.ultrafeed.app4pda.app.navigation.openCustomTab
 import io.github.ultrafeed.app4pda.app.navigation.openExternal
@@ -34,6 +28,7 @@ import io.github.ultrafeed.app4pda.feature.settings.SettingItem
 import io.github.ultrafeed.app4pda.feature.settings.SettingKind
 import io.github.ultrafeed.app4pda.feature.settings.SettingsPage
 import io.github.ultrafeed.app4pda.feature.updates.PROJECT_URL
+import java.io.File
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -44,12 +39,15 @@ internal fun SettingsDestination(
     onOpen: (AppDestination) -> Unit,
     onBack: () -> Unit,
 ) {
-    val active = LocalEntryActive.current
+    val root = (entry.destination as AppDestination.Settings).page
+    if (root == SettingsPage.DIAGNOSTICS) {
+        DiagnosticsScreen(onBack, koinInject()) { activity.shareLog(it) }
+        return
+    }
     val model: SettingsViewModel = koinViewModel()
     val state by model.state.collectAsStateWithLifecycle()
     val installed: InstalledAppsRepository = koinInject()
     val apps by installed.state.collectAsStateWithLifecycle()
-    val root = (entry.destination as AppDestination.Settings).page
     if (root == SettingsPage.ACCOUNTS) {
         ForumAccountsScreen(onBack) { onOpen(AppDestination.Auth(addAccount = true)) }
         return
@@ -58,8 +56,6 @@ internal fun SettingsDestination(
 
     var backupAction by remember { mutableStateOf<SettingAction?>(null) }
     SettingsBackupActions(backupAction) { backupAction = null }
-
-    SettingsLogShare(activity, model, active)
 
     OnScreenResume(model::refresh)
     ScreenFrame(
@@ -90,16 +86,11 @@ internal fun SettingsDestination(
             },
             hiddenCount = apps.counts[AppSection.HIDDEN] ?: 0,
         )
-        SettingsExtraDialogs(
-            state,
-            model.log::dismiss,
-            model.log::prepare,
-        )
     }
 }
 
 private fun MainActivity.restartHint(key: SettingId?) {
-    if (key in setOf(SettingId.LANGUAGE, SettingId.EXTENDED_LOG))
+    if (key == SettingId.LANGUAGE)
         Toast.makeText(
                 this,
                 R.string.settings_need_restart,
@@ -141,55 +132,22 @@ private fun performSettingsAction(
 
         SettingAction.GITHUB -> activity.openCustomTab(PROJECT_URL)
         SettingAction.CHECK_SELF_UPDATE -> activity.selfUpdate.check(manual = true)
-        SettingAction.SEND_LOG -> model.log.confirm()
         SettingAction.CLEAR_CACHE -> model.edit(SettingId.CLEAR_CACHE)
         SettingAction.EXPORT_BACKUP,
         SettingAction.IMPORT_BACKUP -> onBackup(action)
     }
 }
 
-@Composable
-private fun SettingsLogShare(activity: MainActivity, model: SettingsViewModel, active: Boolean) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentActive by rememberUpdatedState(active)
-    LaunchedEffect(model, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            model.state.collect { ui ->
-                if (ui.preparedLog != null && currentActive)
-                    model.log.takePrepared()?.let { output ->
-                        if (!output.canRead())
-                            Toast.makeText(
-                                    activity,
-                                    R.string.action_failed,
-                                    Toast.LENGTH_SHORT,
-                                )
-                                .show()
-                        else
-                            activity.openExternal(
-                                Intent.createChooser(
-                                    Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_SUBJECT,
-                                            activity.getString(R.string.log_share_subject),
-                                        )
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        putExtra(
-                                            Intent.EXTRA_STREAM,
-                                            FileProvider.getUriForFile(
-                                                activity,
-                                                activity.packageName + ".fileprovider",
-                                                output,
-                                            ),
-                                        )
-                                    },
-                                    activity.getString(R.string.send_via),
-                                ),
-                            )
-                    }
-            }
+private fun MainActivity.shareLog(output: File) {
+    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", output)
+    val intent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.log_share_subject))
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-    }
+    openExternal(Intent.createChooser(intent, getString(R.string.send_via)))
 }
 
 private fun selectSetting(

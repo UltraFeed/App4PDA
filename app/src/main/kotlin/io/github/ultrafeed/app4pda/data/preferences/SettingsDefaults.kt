@@ -16,7 +16,6 @@ internal object SettingsDefaults {
             "background_updates" to true,
             "notify_enable" to true,
             "no_calc_signatyre_app_befor_install" to false,
-            "extended_log" to false,
             "forum_auto_switch" to true,
         )
     val integers =

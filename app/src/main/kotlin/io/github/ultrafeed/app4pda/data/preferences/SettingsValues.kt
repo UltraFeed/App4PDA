@@ -58,9 +58,6 @@ internal constructor(private val context: Context, internal val values: Map<Stri
     val isRuStoreCheckEnabled: Boolean
         get() = getBoolean("rustore_check_ver")
 
-    val isExtendedLoggingEnabled: Boolean
-        get() = getBoolean("extended_log")
-
     val digestNewIssues: Int
         get() =
             getString("digest_new_issues").toIntOrNull()?.takeIf {

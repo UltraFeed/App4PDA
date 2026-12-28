@@ -1,7 +1,7 @@
 package io.github.ultrafeed.app4pda.feature.downloads.data
 
 import android.database.SQLException
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.core.network.StoreReleaseChanged
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -112,7 +112,11 @@ internal constructor(
     }
 
     private fun failed(failure: Exception) {
-        Log.e("Downloads", "Download submission failed", failure)
+        Logger.e(
+            tag = "Downloads",
+            messageString = "Download submission failed",
+            throwable = failure,
+        )
         results.trySend(false)
     }
 

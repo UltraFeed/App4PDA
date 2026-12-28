@@ -1,7 +1,7 @@
 package io.github.ultrafeed.app4pda.data.forum
 
-import android.util.Log
 import androidx.datastore.preferences.core.stringPreferencesKey
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -56,7 +56,11 @@ internal object ForumVerification {
                         if (prefs[key] == marker) prefs.remove(key)
                     }
                 } catch (failure: IOException) {
-                    Log.w("ForumVerification", "Deferred verification failed", failure)
+                    Logger.w(
+                        tag = "ForumVerification",
+                        messageString = "Deferred verification failed",
+                        throwable = failure,
+                    )
                 }
             }
     }

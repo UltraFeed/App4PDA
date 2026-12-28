@@ -60,7 +60,7 @@ class AppImages(
     private val network =
         ImageOrigin.entries.associateWith { origin ->
             OkHttpNetworkFetcherFactory(
-                callFactory = { imageHttpClient(context, client) },
+                callFactory = { imageHttpClient(client) },
                 cacheStrategy = {
                     SourceImageCachePolicy { settings.awaitReady().imageCache(origin).enabled }
                 },
@@ -251,7 +251,7 @@ class AppImages(
     }
 }
 
-internal fun imageHttpClient(context: Context, client: OkHttpClient): OkHttpClient {
+internal fun imageHttpClient(client: OkHttpClient): OkHttpClient {
     return client
         .newBuilder()
         .addNetworkInterceptor { chain ->
@@ -269,7 +269,6 @@ internal fun imageHttpClient(context: Context, client: OkHttpClient): OkHttpClie
                 .also {
                     if (current.host == ForumUrls.HOST || current.host == "turing.4pda.to")
                         forumAccessEvent(
-                            context,
                             "image-http",
                             "$current",
                             it.code,

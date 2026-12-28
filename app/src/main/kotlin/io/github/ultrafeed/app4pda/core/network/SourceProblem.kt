@@ -110,6 +110,8 @@ class SourceRateLimited(val retryAt: Long) : IOException("HTTP 429"), HttpStatus
 
 private fun forumMessage(reason: ForumFailure): Int =
     when (reason) {
+        ForumFailure.REDIRECT -> R.string.forum_redirect_error
+        ForumFailure.READ -> R.string.forum_read_error
         ForumFailure.LOGIN_REQUIRED -> R.string.forum_update_login
         ForumFailure.VERIFICATION_REQUIRED -> R.string.forum_verification_required
         ForumFailure.EMPTY_CONTENT -> R.string.forum_empty_document

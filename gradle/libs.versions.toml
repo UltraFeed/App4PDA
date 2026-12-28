@@ -1,4 +1,5 @@
 [versions]
+kermit = "2.2.1"
 jdk = "25"
 jsoup = "1.24.1"
 desugar = "2.1.5"
@@ -40,6 +41,7 @@ ketch = "2.0.6"
 lz4 = "1.15.0"
 
 [libraries]
+kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 lz4 = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
 ketch = { module = "com.github.khushpanchal:Ketch", version.ref = "ketch" }
 browser = { module = "androidx.browser:browser", version = "1.10.0" }

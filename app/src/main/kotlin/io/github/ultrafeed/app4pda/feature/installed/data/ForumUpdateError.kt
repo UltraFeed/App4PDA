@@ -39,6 +39,8 @@ internal fun forumUpdateError(
         forum?.reason == ForumFailure.VERIFICATION_REQUIRED ->
             context.getString(R.string.forum_verification_required)
 
+        forum?.reason == ForumFailure.REDIRECT -> context.getString(R.string.forum_redirect_error)
+        forum?.reason == ForumFailure.READ -> context.getString(R.string.forum_read_error)
         networkProblem != null -> context.getString(networkProblem)
 
         forum?.reason == ForumFailure.HTTP && forum.statusCode != null ->

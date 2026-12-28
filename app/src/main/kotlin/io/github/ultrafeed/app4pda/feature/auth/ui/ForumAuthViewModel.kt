@@ -1,8 +1,8 @@
 package io.github.ultrafeed.app4pda.feature.auth.ui
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.feature.auth.ForumAuthChange
 import io.github.ultrafeed.app4pda.feature.auth.ForumCaptcha
 import io.github.ultrafeed.app4pda.feature.auth.ForumSession
@@ -243,6 +243,10 @@ class ForumAuthViewModel(
 }
 
 internal fun authFailure(failure: Throwable): Throwable {
-    Log.w("ForumAuth", "Authentication operation failed", failure)
+    Logger.w(
+        tag = "ForumAuth",
+        messageString = "Authentication operation failed",
+        throwable = failure,
+    )
     return failure
 }

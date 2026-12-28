@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.MainActivity
 import io.github.ultrafeed.app4pda.core.packages.ApkInstallerOption
@@ -197,7 +197,11 @@ private class InstallationFlow(
     }
 
     private fun unavailable(file: File, selection: String, failure: Exception) {
-        Log.w("ApkInstallation", "Installer rejected handoff", failure)
+        Logger.w(
+            tag = "ApkInstallation",
+            messageString = "Installer rejected handoff",
+            throwable = failure,
+        )
         choices = installers.options(file.isDirectory).filterNot { it.value == selection }
     }
 
@@ -239,6 +243,10 @@ private fun MainActivity.canInstallPackages(): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
 
 private fun MainActivity.installationFailure(failure: Exception) {
-    Log.w("ApkInstallation", "Installation handoff failed", failure)
+    Logger.w(
+        tag = "ApkInstallation",
+        messageString = "Installation handoff failed",
+        throwable = failure,
+    )
     Toast.makeText(this, R.string.installer_failed, Toast.LENGTH_LONG).show()
 }

@@ -2,10 +2,12 @@ package io.github.ultrafeed.app4pda.data.forum
 
 import android.app.Application
 import android.content.Context
-import android.util.Log
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.AppPolicy.SEARCH_COOLDOWN_MILLIS
 import io.github.ultrafeed.app4pda.core.network.ForumHttpResponse
+import io.github.ultrafeed.app4pda.core.network.ForumReadException
+import io.github.ultrafeed.app4pda.core.network.ForumRedirectException
 import io.github.ultrafeed.app4pda.core.network.HttpStatusFailure
 import io.github.ultrafeed.app4pda.core.network.readForumResponse
 import io.github.ultrafeed.app4pda.core.network.retryAfterMillis
@@ -18,7 +20,6 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
 import java.nio.charset.Charset
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,6 +30,8 @@ import org.jsoup.Jsoup
 
 enum class ForumFailure {
     NETWORK,
+    REDIRECT,
+    READ,
     HTTP,
     PAUSED,
     EMPTY_CONTENT,
@@ -367,7 +370,7 @@ internal constructor(
         require(target.toHttpUrl().let { it.scheme == "https" && it.host == ForumUrls.HOST })
         val response =
             transports.pages.fetchForumResponse(target, headers) { hop, session ->
-                forumHttpEvent(context, target, hop, session)
+                forumHttpEvent(target, hop, session)
             }
         currentCoroutineContext().ensureActive()
         context.validateForumResponse(response, validators)
@@ -437,16 +440,22 @@ internal suspend fun HttpClient.fetchForumResponse(
 ): ForumHttpResponse {
     return try {
         readForumResponse(url, headers = headers, onResponse = onResponse)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
+    } catch (failure: ForumApiException) {
+        throw failure
     } catch (error: IOException) {
-        throw ForumApiException(
-            ForumFailure.NETWORK,
-            error.message ?: "Network request failed",
-            cause = error,
-        )
+        currentCoroutineContext().ensureActive()
+        val reason = transportReason(error)
+        forumTransportFailure(url, reason, error)
+        throw ForumApiException(reason, reason.name, cause = error)
     }
 }
+
+private fun transportReason(error: IOException): ForumFailure =
+    when (error) {
+        is ForumRedirectException -> ForumFailure.REDIRECT
+        is ForumReadException -> ForumFailure.READ
+        else -> ForumFailure.NETWORK
+    }
 
 internal fun Context.validateForumResponse(
     response: ForumHttpResponse,
@@ -457,14 +466,15 @@ internal fun Context.validateForumResponse(
             response.headers["Cf-Mitigated"],
             String(response.bytes, Charsets.ISO_8859_1),
         )
-    Log.d("ForumAccess", "page status=${response.code} challenge=$challenge")
-    if (challenge)
+    if (challenge) {
+        Logger.w("Cloudflare · HTTP ${response.code} · challenge=true", tag = "ForumAccess")
         throw ForumApiException(
             ForumFailure.VERIFICATION_REQUIRED,
             getString(R.string.forum_verification_required),
             response.code,
             retryAfterMillis = retryAfterMillis(response.headers["Retry-After"]),
         )
+    }
     if (
         response.code != HttpStatusCode.OK.value &&
             !(response.code == HttpStatusCode.NotModified.value && validators.isNotEmpty())

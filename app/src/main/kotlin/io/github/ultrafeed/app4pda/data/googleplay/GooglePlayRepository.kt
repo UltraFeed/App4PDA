@@ -1,6 +1,6 @@
 package io.github.ultrafeed.app4pda.data.googleplay
 
-import android.util.Log
+import co.touchlab.kermit.Logger
 import com.aurora.gplayapi.PlayClient
 import com.aurora.gplayapi.PlayException
 import com.aurora.gplayapi.model.App
@@ -119,10 +119,18 @@ internal constructor(
             if (requestLocale() == locale) pageCache.save(english, "en", revision)
             requested.copy(description = english.description, changes = english.changes)
         } catch (failure: IOException) {
-            Log.w("GooglePlay", "English description unavailable", failure)
+            Logger.w(
+                tag = "GooglePlay",
+                messageString = "English description unavailable",
+                throwable = failure,
+            )
             requested
         } catch (failure: IllegalArgumentException) {
-            Log.w("GooglePlay", "Invalid English description", failure)
+            Logger.w(
+                tag = "GooglePlay",
+                messageString = "Invalid English description",
+                throwable = failure,
+            )
             requested
         }
 

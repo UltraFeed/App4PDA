@@ -6,7 +6,7 @@ import android.database.SQLException
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.AtomicFile
-import android.util.Log
+import co.touchlab.kermit.Logger
 import com.ketch.Status
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.AppPolicy
@@ -109,7 +109,7 @@ internal constructor(
         }
 
     private fun scanFailed(failure: Throwable) {
-        Log.w("Downloads", "File scan failed", failure)
+        Logger.w(tag = "Downloads", messageString = "File scan failed", throwable = failure)
         val problem = SourceProblem.from(context, "Downloads", failure)
         mutableState.update { it.copy(error = "${problem.code}\n${problem.description}") }
     }

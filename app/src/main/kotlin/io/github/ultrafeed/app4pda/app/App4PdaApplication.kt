@@ -8,10 +8,12 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.StrictMode
 import android.widget.Toast
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.di.dataModule
 import io.github.ultrafeed.app4pda.app.di.infrastructureModule
 import io.github.ultrafeed.app4pda.app.di.screenModule
+import io.github.ultrafeed.app4pda.core.SessionLog
 import io.github.ultrafeed.app4pda.core.images.AppImages
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsLoad
@@ -82,6 +84,7 @@ class App4PdaApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Logger.addLogWriter(SessionLog)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             StrictMode.setVmPolicy(
                 StrictMode.VmPolicy.Builder().build(),

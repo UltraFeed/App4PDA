@@ -2,10 +2,10 @@ package io.github.ultrafeed.app4pda.feature.downloads.ui
 
 import android.database.SQLException
 import android.net.Uri
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadEntry
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadsSnapshot
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadsUiState
@@ -168,19 +168,35 @@ class DownloadsViewModel(
                 throw cancelled
             } catch (error: IOException) {
                 currentCoroutineContext().ensureActive()
-                Log.w("Downloads", "File operation failed", error)
+                Logger.w(
+                    tag = "Downloads",
+                    messageString = "File operation failed",
+                    throwable = error,
+                )
                 mutableState.update { it.copy(error = "OPERATION_FAILED") }
             } catch (error: IllegalStateException) {
                 currentCoroutineContext().ensureActive()
-                Log.w("Downloads", "File operation failed", error)
+                Logger.w(
+                    tag = "Downloads",
+                    messageString = "File operation failed",
+                    throwable = error,
+                )
                 mutableState.update { it.copy(error = "OPERATION_FAILED") }
             } catch (error: SecurityException) {
                 currentCoroutineContext().ensureActive()
-                Log.w("Downloads", "File operation failed", error)
+                Logger.w(
+                    tag = "Downloads",
+                    messageString = "File operation failed",
+                    throwable = error,
+                )
                 mutableState.update { it.copy(error = "OPERATION_FAILED") }
             } catch (error: SQLException) {
                 currentCoroutineContext().ensureActive()
-                Log.w("Downloads", "File operation failed", error)
+                Logger.w(
+                    tag = "Downloads",
+                    messageString = "File operation failed",
+                    throwable = error,
+                )
                 mutableState.update { it.copy(error = "OPERATION_FAILED") }
             } finally {
                 mutableState.update { it.copy(busy = false) }

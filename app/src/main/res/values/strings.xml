@@ -38,7 +38,15 @@
     <string name="forum_update_login">Для поиска на форуме нужен аккаунт. Добавьте его в Настройки → Аккаунты.</string>
     <string name="forum_update_timeout">Форум не ответил за отведённое время.</string>
     <string name="forum_update_tls">Не удалось установить защищённое соединение с форумом.</string>
-    <string name="forum_update_network">Не удалось подключиться к форуму. Проверьте подключение к сети.</string>
+    <string name="forum_update_network">Не удалось выполнить запрос к форуму.</string>
+    <string name="forum_redirect_error">Не удалось выполнить перенаправление форума.</string>
+    <string name="forum_read_error">Не удалось прочитать ответ форума.</string>
+    <string name="log_all">Все</string>
+    <string name="log_warnings">Предупреждения</string>
+    <string name="log_errors">Ошибки</string>
+    <string name="log_no_matches">Подходящих событий нет</string>
+    <string name="log_share">Поделиться</string>
+    <string name="log_empty">В текущем сеансе пока нет событий.</string>
     <string name="forum_update_http">Форум отклонил запрос: HTTP %1$d.</string>
     <string name="forum_update_empty">Форум вернул пустое сообщение.</string>
     <string name="forum_update_parsing">Не удалось разобрать ответ форума: ожидаемое сообщение или данные отсутствуют.</string>
@@ -203,9 +211,6 @@
     <string name="settings_downloads_open_downloads_ext_ask">Каждый раз спрашивать, после начала скачивания</string>
     <string name="settings_downloads_open_downloads_not_open">Не открывать</string>
     <string name="settings_downloads_open_downloads_open">Открывать</string>
-    <string name="settings_extended_extended_log">Подробный лог</string>
-    <string name="settings_extended_send_log">Отправить лог разработчику</string>
-    <string name="settings_extended_send_log_ext">Нужно включить \"Подробный лог\"</string>
     <string name="settings_extended_service_clear_cache_ext">Размер кэша %1$s</string>
     <string name="settings_forum_cache_size">Лимит кэша изображений 4PDA</string>
     <string name="store_release_changed">Версия в магазине изменилась. Повторите запрос, чтобы проверить актуальную версию.</string>
@@ -217,7 +222,6 @@
     <string name="settings_need_restart">Для применения параметра перезагрузите программу</string>
     <string name="settings_notify">Уведомления</string>
     <string name="settings_notify_enable">Включить уведомления</string>
-    <string name="settings_other_send_log_message">Автору будет отправлен лог работы программы за текущую сессию (с последнего запуска службы программы).\n\nПри отправке лога указывайте проблему, иначе вы можете не дождаться ее решения.\n\nВы согласны продолжить?</string>
     <string name="settings_ui">Оформление</string>
     <string name="settings_ui_animation">Включить анимацию</string>
     <string name="settings_ui_theme">Тема</string>

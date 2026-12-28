@@ -118,13 +118,13 @@ fun SettingsScreen(
 
 private fun settingsPageIcon(page: SettingsPage): ImageVector =
     when (page) {
+        SettingsPage.DIAGNOSTICS -> Icons.Rounded.Tune
         SettingsPage.ROOT -> Icons.Rounded.Settings
         SettingsPage.APPEARANCE -> Icons.Rounded.Palette
         SettingsPage.SOURCES -> Icons.Rounded.SystemUpdate
         SettingsPage.DOWNLOADS -> Icons.Rounded.Download
         SettingsPage.NOTIFICATIONS -> Icons.Rounded.Notifications
         SettingsPage.CACHE -> Icons.Rounded.Storage
-        SettingsPage.ADVANCED -> Icons.Rounded.Tune
         SettingsPage.ACCOUNTS -> Icons.Rounded.AccountCircle
     }
 

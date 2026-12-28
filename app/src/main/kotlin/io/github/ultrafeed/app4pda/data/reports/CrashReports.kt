@@ -4,21 +4,45 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import androidx.core.content.pm.PackageInfoCompat
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.core.AppPolicy
-import io.github.ultrafeed.app4pda.core.formatting.DisplayFormats
+import io.github.ultrafeed.app4pda.core.SessionLog
+import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.util.Date
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+
+private fun BufferedWriter.writeProcessLog(pid: Int): Boolean {
+    val process =
+        try {
+            ProcessBuilder("logcat", "-d", "--pid=$pid", "-v", "threadtime", "*:V").start()
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } ?: return false
+    return try {
+        var hasEntries = false
+        process.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (!line.startsWith("---------") && line.isNotBlank()) hasEntries = true
+                appendLine(SessionLog.redact(line))
+            }
+        }
+        process.waitFor() == 0 && hasEntries
+    } finally {
+        process.destroy()
+    }
+}
 
 enum class CrashCopyResult {
     COPIED,
@@ -38,48 +62,29 @@ class CrashReports(
     private val handler = Handler(Looper.getMainLooper())
     private val cleanup = Runnable { scheduleCleanup() }
 
-    private val logDirectory: File
-        get() =
-            File(
-                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                    ?: File(
-                        context.filesDir,
-                        "downloads",
-                    ),
-                "logs",
-            )
-
-    suspend fun prepareSessionLog(): File =
+    suspend fun shareLog(): File =
         runInterruptible(ioDispatcher) {
-            val output =
-                File(
-                    logDirectory,
-                    "logcat_" +
-                        DisplayFormats.date(
-                            Date(),
-                            "yyyy-MM-dd_HH-mm-ss",
-                        ) +
-                        ".txt",
-                )
-            check(output.parentFile?.isDirectory == true || output.parentFile?.mkdirs() == true)
-            val process =
-                ProcessBuilder(
-                        "logcat",
-                        "--pid=${android.os.Process.myPid()}",
-                        "-v",
-                        "time",
-                        "-d",
+            val directory = File(context.cacheDir, "logs")
+            if (!directory.isDirectory && !directory.mkdirs())
+                throw IOException("Cannot create log directory")
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val pid = android.os.Process.myPid()
+            File(directory, "App4PDA-logcat.txt").apply {
+                bufferedWriter().use { writer ->
+                    writer.appendLine("Time: ${Date()}")
+                    writer.appendLine(
+                        "App: ${context.packageName} ${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})",
                     )
-                    .start()
-            var completed = false
-            try {
-                process.inputStream.use { input -> output.outputStream().use(input::copyTo) }
-                check(process.waitFor() == 0) { "Unable to read logcat" }
-                completed = true
-                output
-            } finally {
-                if (!completed) output.delete()
-                process.destroy()
+                    writer.appendLine(
+                        "Android: ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}",
+                    )
+                    writer.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                    writer.appendLine("Logcat · PID $pid · threadtime")
+                    if (!writer.writeProcessLog(pid)) {
+                        writer.appendLine("Logcat unavailable · Kermit session events")
+                        SessionLog.snapshot().asReversed().forEach { writer.appendLine(it.line()) }
+                    }
+                }
             }
         }
 

@@ -80,6 +80,7 @@ koinCompiler {
 }
 
 dependencies {
+    implementation(libs.kermit)
     implementation(libs.ketch)
 
     // UI and navigation.

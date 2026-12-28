@@ -38,7 +38,15 @@
     <string name="forum_update_login">Forum search requires an account. Add one in Settings → Accounts.</string>
     <string name="forum_update_timeout">The forum did not respond in time.</string>
     <string name="forum_update_tls">Could not establish a secure connection to the forum.</string>
-    <string name="forum_update_network">Could not connect to the forum. Check your network connection.</string>
+    <string name="forum_update_network">Could not complete a forum request.</string>
+    <string name="forum_redirect_error">Could not follow the forum redirect.</string>
+    <string name="forum_read_error">Could not read the forum response.</string>
+    <string name="log_all">All</string>
+    <string name="log_warnings">Warnings</string>
+    <string name="log_errors">Errors</string>
+    <string name="log_no_matches">No matching events</string>
+    <string name="log_share">Share</string>
+    <string name="log_empty">No events in this session yet.</string>
     <string name="forum_update_http">The forum rejected the request: HTTP %1$d.</string>
     <string name="forum_update_empty">The forum returned an empty message.</string>
     <string name="forum_update_parsing">Could not parse the forum response: the expected message or data is missing.</string>
@@ -199,9 +207,6 @@
     <string name="settings_downloads_open_downloads_ask">Ask every time</string>
     <string name="settings_downloads_open_downloads_ext_ask">Ask each time after starting download</string>
     <string name="settings_downloads_open_downloads_not_open">Do not open</string>
-    <string name="settings_extended_extended_log">Extended log</string>
-    <string name="settings_extended_send_log">Send log to author</string>
-    <string name="settings_extended_send_log_ext">\"Extended log\" is required</string>
     <string name="settings_extended_service_clear_cache_ext">Cache size %1$s</string>
     <string name="settings_forum_cache_size">4PDA image cache limit</string>
     <string name="store_release_changed">The store version has changed. Retry to check the current version.</string>
@@ -211,7 +216,6 @@
     <string name="settings_need_restart">Restart the app to apply settings</string>
     <string name="settings_notify">Notifications</string>
     <string name="settings_notify_enable">Enable notifications</string>
-    <string name="settings_other_send_log_message">Author will receive the app log for current session (since last app launch).\n\nPlease specify the problem when sending the log if you want it to be solved.\n\nProceed?</string>
     <string name="settings_ui">Appearance</string>
     <string name="settings_ui_animation">Turn on animations</string>
     <string name="settings_ui_theme">Theme</string>

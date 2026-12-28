@@ -42,6 +42,7 @@ fun AppSearchField(
     onSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
     inAppBar: Boolean = false,
+    results: @Composable () -> Unit = {},
 ) {
     val text = rememberTextFieldState(value)
     val state = rememberSearchBarState()
@@ -49,7 +50,10 @@ fun AppSearchField(
     val keyboard = LocalSoftwareKeyboardController.current
     val currentOnChange by rememberUpdatedState(onValueChange)
     LaunchedEffect(value) {
-        if (text.text.toString() != value) text.setTextAndPlaceCursorAtEnd(value)
+        // While typing, the owner's last emitted value can lag behind the IME.
+        if (state.targetValue == SearchBarValue.Collapsed && text.text.toString() != value) {
+            text.setTextAndPlaceCursorAtEnd(value)
+        }
     }
     LaunchedEffect(text) {
         snapshotFlow { text.text.toString() }.distinctUntilChanged().collect { currentOnChange(it) }
@@ -69,7 +73,7 @@ fun AppSearchField(
     }
     if (inAppBar) AppBarWithSearch(state = state, inputField = input, modifier = modifier)
     else SearchBar(state = state, inputField = input, modifier = modifier.fillMaxWidth())
-    ExpandedFullScreenSearchBar(state = state, inputField = input) {}
+    ExpandedFullScreenSearchBar(state = state, inputField = input) { results() }
 }
 
 @Composable
