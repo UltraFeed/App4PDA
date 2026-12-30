@@ -72,13 +72,7 @@ class UpdateWorker(
 
     private suspend fun refreshDigest(): Result =
         try {
-            val groups = digest.load(userInitiated = false)
-            try {
-                for (topic in groups.flatMap { it.entries }.map { it.topicId }.distinct()) digest
-                    .preview(topic)
-            } finally {
-                digest.flushPreviews()
-            }
+            digest.refresh(userInitiated = false)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

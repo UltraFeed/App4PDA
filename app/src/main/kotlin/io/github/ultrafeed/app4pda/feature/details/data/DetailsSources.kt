@@ -47,9 +47,15 @@ internal fun playSection(context: Context, info: PlayAppDetails): DetailsSection
                     .htmlEncode(),
             baseUrl = "https://play.google.com/",
         ),
-        info.screenshots,
+        screenshots = info.screenshots.map { it.playScreenshot("s0") },
+        screenshotPreviews = info.screenshots.map { it.playScreenshot("s768") },
     )
 }
+
+private val playImage = Regex("""(https://play-lh\.googleusercontent\.com/[\w-]+)(?:=[\w-]+)?""")
+
+private fun String.playScreenshot(size: String): String =
+    playImage.matchEntire(this)?.let { "${it.groupValues[1]}=$size" } ?: this
 
 /** Refreshing a topic must not temporarily remove already confirmed store pages. */
 internal fun LoadedDetails.withPreviousStores(

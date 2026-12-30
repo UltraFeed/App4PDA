@@ -62,6 +62,7 @@ sealed interface AppDestination {
         val images: List<String>,
         val origin: ImageOrigin,
         val page: Int = 0,
+        val previews: List<String> = emptyList(),
     ) : AppDestination
 }
 

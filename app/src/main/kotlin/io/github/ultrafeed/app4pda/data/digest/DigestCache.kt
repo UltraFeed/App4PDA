@@ -84,10 +84,10 @@ internal class DigestCache(
             emptyMap()
         }
 
-    suspend fun savePreview(topic: Int, preview: ForumTopicPreview) =
+    suspend fun savePreview(topic: Int, preview: ForumTopicPreview, checkedAt: Long) =
         withContext(ioDispatcher) {
             mutex.withLock {
-                index[topic] = CachedDigestTopic(now(), preview)
+                index[topic] = CachedDigestTopic(checkedAt, preview)
                 dirty++
                 if (dirty >= AppPolicy.DIGEST_PREVIEW_BATCH_SIZE) writeTopics()
             }
@@ -98,7 +98,7 @@ internal class DigestCache(
             mutex.withLock {
                 index[topic]
                     ?.takeIf {
-                        now() - it.fetchedAt in 0 until AppPolicy.DIGEST_METADATA_INTERVAL_MILLIS
+                        now() - it.fetchedAt in 0 until AppPolicy.FORUM_TOPIC_INTERVAL_MILLIS
                     }
                     ?.preview
             }

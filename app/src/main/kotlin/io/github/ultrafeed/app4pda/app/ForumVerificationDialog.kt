@@ -22,7 +22,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.ultrafeed.app4pda.core.network.retryAfterMillis
 import io.github.ultrafeed.app4pda.data.forum.ForumApiClient
+import io.github.ultrafeed.app4pda.data.forum.ForumApiException
+import io.github.ultrafeed.app4pda.data.forum.ForumFailure
 import io.github.ultrafeed.app4pda.data.forum.ForumUrls
 import io.github.ultrafeed.app4pda.data.forum.ForumVerification
 import io.github.ultrafeed.app4pda.data.forum.forumAccessEvent
@@ -116,18 +119,29 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
             request.url.toString(),
             response.statusCode,
         )
-        if (request.isForMainFrame && request.url.toString() == view.url) failedDocument = view.url
-        if (
-            request.isForMainFrame &&
-                request.url.toString() == view.url &&
-                response.statusCode !in
-                    setOf(
-                        HttpStatusCode.Forbidden.value,
-                        HttpStatusCode.TooManyRequests.value,
-                        HttpStatusCode.ServiceUnavailable.value,
-                    )
-        )
-            verification.result.complete(null)
+        val current = view.url?.takeUnless { it == "about:blank" } ?: verification.url
+        if (!request.isForMainFrame || request.url.toString() != current) return
+        failedDocument = request.url.toString()
+        when (response.statusCode) {
+            HttpStatusCode.TooManyRequests.value -> {
+                val header =
+                    response.responseHeaders
+                        ?.entries
+                        ?.firstOrNull { it.key.equals("Retry-After", true) }
+                        ?.value
+                verification.result.completeExceptionally(
+                    ForumApiException(
+                        ForumFailure.HTTP,
+                        "HTTP 429",
+                        response.statusCode,
+                        retryAfterMillis = retryAfterMillis(header)?.takeIf { it > 0 },
+                    ),
+                )
+            }
+            HttpStatusCode.Forbidden.value,
+            HttpStatusCode.ServiceUnavailable.value -> Unit
+            else -> verification.result.complete(null)
+        }
     }
 
     override fun onReceivedError(
@@ -150,7 +164,14 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
         if (view.url != url || target?.host != ForumUrls.HOST) return
         if (target.scheme != "https" || !target.encodedPath.startsWith("/forum/")) return
         view.evaluateJavascript(
-            """document.querySelector('#challenge-running, #challenge-stage, script[src*="/cdn-cgi/challenge-platform/"]') ? null : !!document.querySelector('#ipbwrapper, [id^=post-main-], .postcontent, .topicwrap, .forumwrap, input[name="captcha-time"], input[name="login"]')""",
+            """
+            (() => {
+                if (document.querySelector('#challenge-running, #challenge-stage, script[src*="/cdn-cgi/challenge-platform/"]') || window._cf_chl_opt) return null;
+                const index = document.querySelector('#navstrip') && document.querySelector('[id^="f-"], [id^="fc_"]');
+                return !!(index || document.querySelector('#ipbwrapper, [id^=post-main-], .postcontent, .topicwrap, .forumwrap, input[name="captcha-time"], input[name="login"]'));
+            })()
+            """
+                .trimIndent(),
         ) { ready ->
             if (view.url != url || verification.result.isCompleted) return@evaluateJavascript
             if (finished && failedDocument == url && ready == "false") {

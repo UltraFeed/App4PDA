@@ -49,7 +49,7 @@ internal fun forumHttpEvent(original: String, response: ForumHttpResponse, sessi
     )
 }
 
-private fun topicNumber(url: String?): String {
+internal fun topicNumber(url: String?): String {
     val uri = url?.toUri()?.takeIf { it.isHierarchical } ?: return ""
     return (uri.getQueryParameter("showtopic")
             ?: Regex("""^t(\d+)(?:-\d+)?\.html(?:&|$)""")

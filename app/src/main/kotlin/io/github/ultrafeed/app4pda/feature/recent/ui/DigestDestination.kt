@@ -47,7 +47,8 @@ import io.github.ultrafeed.app4pda.data.digest.DigestSnapshot
 import io.github.ultrafeed.app4pda.data.digest.ForumDigest
 import io.github.ultrafeed.app4pda.data.digest.forDisplay
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
-import io.github.ultrafeed.app4pda.data.forum.stopsPreviewChain
+import io.github.ultrafeed.app4pda.data.forum.ForumFailure
+import io.github.ultrafeed.app4pda.data.forum.ForumVerification
 import io.github.ultrafeed.app4pda.feature.catalog.CatalogApp
 import io.github.ultrafeed.app4pda.feature.catalog.ui.CatalogAppCard
 import io.github.ultrafeed.app4pda.feature.catalog.withTopicPreviews
@@ -164,26 +165,24 @@ class DigestViewModel(
 
     fun refresh(): Unit = refresh(userInitiated = true)
 
-    private suspend fun loadPreviews(groups: List<DigestGroup>) {
-        for ((topicId) in groups.flatMap { it.entries }.distinctBy { it.topicId }) {
-            try {
-                repository.preview(
-                    topicId,
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: ForumApiException) {
-                failed(failure)
-                if (failure.stopsPreviewChain) break
-            } catch (failure: IOException) {
-                failed(failure)
-            } catch (failure: IllegalArgumentException) {
-                failed(failure)
-            } catch (failure: IllegalStateException) {
-                failed(failure)
-            }
+    private suspend fun loadDigest(interactive: Boolean) =
+        try {
+            repository.refresh(userInitiated = interactive)
+        } catch (failure: ForumApiException) {
+            if (
+                interactive ||
+                    failure.reason != ForumFailure.PAUSED ||
+                    !ForumVerification.foreground
+            )
+                throw failure
+            val cause = failure.cause as? ForumApiException
+            if (
+                cause?.reason != ForumFailure.VERIFICATION_REQUIRED ||
+                    (cause.retryAfterMillis ?: 0L) > 0
+            )
+                throw failure
+            repository.refresh(userInitiated = true)
         }
-    }
 
     private fun refresh(userInitiated: Boolean) {
         dismissed.clear()
@@ -192,9 +191,7 @@ class DigestViewModel(
         refreshJob = viewModelScope.launch {
             try {
                 val cached = repository.cached()
-                val groups = repository.load(userInitiated = userInitiated || cached.isEmpty())
-                mutableState.update { it.copy(loading = false) }
-                loadPreviews(groups)
+                loadDigest(userInitiated || cached.isEmpty())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: IOException) {
@@ -204,7 +201,6 @@ class DigestViewModel(
             } catch (failure: IllegalStateException) {
                 failed(failure)
             } finally {
-                repository.flushPreviews()
                 if (currentCoroutineContext().isActive)
                     mutableState.update { it.copy(loading = false) }
             }
@@ -275,7 +271,8 @@ fun DigestScreen(
                     else pager.scrollToPage(index)
                 }
             }
-            if (state.loading) AppLoadingIndicator(Modifier.padding(AppLayout.content))
+            if (state.loading && state.issues.isEmpty())
+                AppLoadingIndicator(Modifier.padding(AppLayout.content))
             if (state.error != null)
                 AppErrorCard(
                     problem =

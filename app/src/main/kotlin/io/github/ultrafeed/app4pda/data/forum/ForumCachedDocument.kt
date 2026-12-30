@@ -1,5 +1,6 @@
 package io.github.ultrafeed.app4pda.data.forum
 
+import io.github.ultrafeed.app4pda.core.AppPolicy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jsoup.Jsoup
@@ -91,11 +92,16 @@ internal data class ForumCachedDocument(
     }
 }
 
-internal suspend fun ForumCache.readTopic(topic: Int): ForumInfo? =
-    getEntry(topic, -1)?.let {
-        ForumCachedDocument.decode(it.content).topic().also { info ->
-            info.postUpdatedAtMillis = it.postUpdatedAt ?: 0
-        }
+internal suspend fun ForumCache.readTopic(topic: Int): ForumInfo? = getEntry(topic, -1)?.topicInfo()
+
+internal suspend fun ForumCache.freshTopic(topic: Int): ForumCacheEntry? =
+    getEntry(topic, -1)?.takeIf {
+        System.currentTimeMillis() - it.checkedAt in 0 until AppPolicy.FORUM_TOPIC_INTERVAL_MILLIS
+    }
+
+internal fun ForumCacheEntry.topicInfo(): ForumInfo =
+    ForumCachedDocument.decode(content).topic().also { info ->
+        info.postUpdatedAtMillis = postUpdatedAt ?: 0
     }
 
 internal suspend fun ForumCache.saveTopic(info: ForumInfo, revision: Long) =

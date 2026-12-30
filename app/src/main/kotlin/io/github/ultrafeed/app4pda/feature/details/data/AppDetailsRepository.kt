@@ -167,7 +167,7 @@ class AppDetailsRepository(
         }
 
         private suspend fun forumStage(): LoadedDetails {
-            val forum = forumSource.loadForum(topic, previous)
+            val forum = forumSource.loadForum(topic, previous, refreshStores)
             val summary =
                 forum.info?.let { (app ?: TopicSummary(topicId = topic)).withForumInfo(it) } ?: app
             val pack = selectPackage(packageName, summary, forum.info)

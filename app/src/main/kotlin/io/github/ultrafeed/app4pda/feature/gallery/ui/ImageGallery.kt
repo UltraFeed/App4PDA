@@ -84,7 +84,13 @@ internal fun GalleryDestination(
             appearance.animationsEnabled,
             appearance.useSystemAccent,
         ) {
-            ImageGallery(destination.images, destination.origin, destination.page, onClose)
+            ImageGallery(
+                destination.images,
+                destination.origin,
+                destination.page,
+                onClose,
+                destination.previews,
+            )
         }
     }
 }
@@ -95,6 +101,7 @@ fun ImageGallery(
     origin: ImageOrigin,
     initial: Int = 0,
     onClose: () -> Unit,
+    previews: List<String> = emptyList(),
 ) {
     val pager =
         rememberPagerState(
@@ -132,7 +139,7 @@ fun ImageGallery(
                 userScrollEnabled = !zoomed,
                 modifier = Modifier.weight(1f),
             ) { page ->
-                ZoomableScreenshot(images[page], origin) { value ->
+                ZoomableScreenshot(images[page], origin, previews.getOrNull(page)) { value ->
                     if (page == pager.currentPage) zoomed = value
                 }
             }
@@ -144,6 +151,7 @@ fun ImageGallery(
 private fun ZoomableScreenshot(
     url: String,
     origin: ImageOrigin,
+    preview: String?,
     onZoom: (Boolean) -> Unit,
 ) {
     var scale by rememberSaveable(url) { mutableFloatStateOf(1f) }
@@ -174,9 +182,11 @@ private fun ZoomableScreenshot(
                 )
             },
     ) {
-        key(attempt) {
+        val fallback = preview?.takeIf { it != url && loaded == false }
+        var previewFailed by remember(url, attempt) { mutableStateOf(false) }
+        key(attempt, fallback) {
             AppImage(
-                AppImageSource.Url(url, origin),
+                AppImageSource.Url(fallback ?: url, origin),
                 null,
                 "",
                 Modifier.fillMaxSize()
@@ -186,11 +196,11 @@ private fun ZoomableScreenshot(
                         translationX = x,
                         translationY = y,
                     ),
-                onResult = { loaded = it },
+                onResult = { if (fallback == null) loaded = it else previewFailed = !it },
             )
         }
         if (loaded == null) AppLoadingIndicator(Modifier.align(Alignment.Center))
-        if (loaded == false)
+        if (loaded == false && (fallback == null || previewFailed))
             FilledTonalButton(
                 onClick = {
                     loaded = null

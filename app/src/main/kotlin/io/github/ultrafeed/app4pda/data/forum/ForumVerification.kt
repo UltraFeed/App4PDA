@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** One foreground verification at a time. Browser clearance is never an account session. */
 internal object ForumVerification {
@@ -30,8 +29,7 @@ internal object ForumVerification {
     private const val DEFERRED = "pending_forum_verification"
 
     suspend fun defer(settings: AppSettings, url: String, until: Long) {
-        val topic =
-            ForumUrls.normalize(url).toHttpUrl().queryParameter("showtopic")?.toIntOrNull() ?: 0
+        val topic = topicNumber(ForumUrls.normalize(url)).toIntOrNull() ?: 0
         // Never persist account, query, token or attachment URLs.
         settings.writeValue(DEFERRED, "$until:$topic")
     }
@@ -49,8 +47,7 @@ internal object ForumVerification {
                 try {
                     if (!foreground || settings.current.values[DEFERRED] != marker)
                         return@collectLatest
-                    val passed = verify(url)
-                    if (passed) api.confirmVerification(url)
+                    api.verifyDeferredPage(url)
                     settings.edit { prefs ->
                         val key = stringPreferencesKey(DEFERRED)
                         if (prefs[key] == marker) prefs.remove(key)
@@ -65,8 +62,8 @@ internal object ForumVerification {
             }
     }
 
-    suspend fun verify(url: String): Boolean {
-        val request = Request(url, CompletableDeferred())
+    suspend fun verify(url: String, queue: ForumRequests? = null): Boolean {
+        val request = Request(ForumUrls.normalize(url), CompletableDeferred())
         val active = mutex.withLock {
             if (!foreground) return false
             pending.value ?: request.also { pending.value = it }
@@ -75,6 +72,10 @@ internal object ForumVerification {
             val cookie = active.result.await()
             if (cookie != null) clearance = cookie
             cookie != null
+        } catch (failure: ForumApiException) {
+            if (active === request && queue != null)
+                throw queue.recordVerificationLimit(url, failure)
+            throw failure
         } finally {
             if (active === request) {
                 request.result.complete(null)
@@ -97,8 +98,7 @@ internal suspend fun <T> ForumRequests.page(
         if (!ForumVerification.foreground || (failure.retryAfterMillis ?: 0) > 0) {
             val until = if ((failure.retryAfterMillis ?: 0) > 0) failure.retryAt ?: 0L else 0L
             ForumVerification.defer(settings, url, until)
-        } else if (ForumVerification.verify(ForumUrls.normalize(url)))
-            return execute(true, url, action)
+        } else if (ForumVerification.verify(url, this)) return execute(true, url, action)
         throw failure
     }
 }

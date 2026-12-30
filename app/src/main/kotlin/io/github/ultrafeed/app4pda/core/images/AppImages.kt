@@ -22,6 +22,7 @@ import coil3.request.SuccessResult
 import coil3.toUri
 import io.github.ultrafeed.app4pda.core.packages.PackageInspector
 import io.github.ultrafeed.app4pda.data.forum.ForumUrls
+import io.github.ultrafeed.app4pda.data.forum.ForumVerification
 import io.github.ultrafeed.app4pda.data.forum.forumAccessEvent
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import java.io.File
@@ -42,7 +43,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okio.buffer
 
 /** Application owner; Coil owns source-specific journals, fetching, decoding and eviction. */
@@ -60,7 +63,7 @@ class AppImages(
     private val network =
         ImageOrigin.entries.associateWith { origin ->
             OkHttpNetworkFetcherFactory(
-                callFactory = { imageHttpClient(client) },
+                callFactory = { imageHttpClient(client, origin) },
                 cacheStrategy = {
                     SourceImageCachePolicy { settings.awaitReady().imageCache(origin).enabled }
                 },
@@ -251,29 +254,40 @@ class AppImages(
     }
 }
 
-internal fun imageHttpClient(client: OkHttpClient): OkHttpClient {
+private fun Request.imageRequestForHop(original: HttpUrl, origin: ImageOrigin): Request {
+    if (original.scheme != url.scheme || original.host != url.host || original.port != url.port)
+        return newBuilder().removeHeader("Cookie").build()
+    val clearance =
+        ForumVerification.clearance
+            ?.takeIf {
+                url.isHttps &&
+                    url.host == ForumUrls.HOST &&
+                    url.port == HttpUrl.defaultPort("https")
+            }
+            ?.takeIf { origin == ImageOrigin.FORUM }
+    return if (
+        url.encodedPath.startsWith("/forum/dl/post/") &&
+            !clearance.isNullOrBlank() &&
+            header("Cookie") == null
+    )
+        newBuilder().header("Cookie", clearance).build()
+    else this
+}
+
+internal fun imageHttpClient(client: OkHttpClient, origin: ImageOrigin): OkHttpClient {
     return client
         .newBuilder()
         .addNetworkInterceptor { chain ->
             val original = chain.call().request().url
             val current = chain.request().url
-            val sameOrigin =
-                original.scheme == current.scheme &&
-                    original.host == current.host &&
-                    original.port == current.port
-            chain
-                .proceed(
-                    if (sameOrigin) chain.request()
-                    else chain.request().newBuilder().removeHeader("Cookie").build(),
-                )
-                .also {
-                    if (current.host == ForumUrls.HOST || current.host == "turing.4pda.to")
-                        forumAccessEvent(
-                            "image-http",
-                            "$current",
-                            it.code,
-                        )
-                }
+            chain.proceed(chain.request().imageRequestForHop(original, origin)).also {
+                if (current.host == ForumUrls.HOST || current.host == "turing.4pda.to")
+                    forumAccessEvent(
+                        "image-http type=${it.header("Content-Type")} challenge=${it.header("Cf-Mitigated") == "challenge"}",
+                        "$current",
+                        it.code,
+                    )
+            }
         }
         .build()
 }

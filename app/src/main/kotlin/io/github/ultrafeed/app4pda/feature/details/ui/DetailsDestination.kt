@@ -86,7 +86,8 @@ internal fun DetailsDestination(
             onAction,
             { url, origin -> args.openDetailsLink(activity, model, url, origin, onOpen) },
             { origin, images, page ->
-                onOpen(AppDestination.Gallery(images, origin, page))
+                val previews = ui.data?.forum?.screenshotPreviews.orEmpty()
+                onOpen(origin.gallery(images, page, previews))
             },
             downloadsController.submissions::submit,
             { model.consumeResult(DetailsResult.ERROR) },
@@ -100,6 +101,14 @@ internal fun DetailsDestination(
             }
     }
 }
+
+private fun ImageOrigin.gallery(images: List<String>, page: Int, forumPreviews: List<String>) =
+    AppDestination.Gallery(
+        images,
+        this,
+        page,
+        if (this == ImageOrigin.FORUM) forumPreviews else emptyList(),
+    )
 
 @Composable
 private fun rememberDetailsActions(

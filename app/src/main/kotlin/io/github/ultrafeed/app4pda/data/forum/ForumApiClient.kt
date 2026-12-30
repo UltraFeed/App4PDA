@@ -9,6 +9,7 @@ import io.github.ultrafeed.app4pda.core.network.ForumHttpResponse
 import io.github.ultrafeed.app4pda.core.network.ForumReadException
 import io.github.ultrafeed.app4pda.core.network.ForumRedirectException
 import io.github.ultrafeed.app4pda.core.network.HttpStatusFailure
+import io.github.ultrafeed.app4pda.core.network.SharedRequests
 import io.github.ultrafeed.app4pda.core.network.readForumResponse
 import io.github.ultrafeed.app4pda.core.network.retryAfterMillis
 import io.github.ultrafeed.app4pda.data.database.ForumDao
@@ -77,7 +78,7 @@ data class ForumTopicResult(
 )
 
 sealed interface ForumTopicPreviewResult {
-    data class Found(val preview: ForumTopicPreview) : ForumTopicPreviewResult
+    data class Found(val preview: ForumTopicPreview, val checkedAt: Long) : ForumTopicPreviewResult
 
     data object Missing : ForumTopicPreviewResult
 }
@@ -110,43 +111,48 @@ internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val context = context.applicationContext as Application
+    private val topics = SharedRequests<Pair<Int, Long>, ForumTopicResult>()
 
     suspend fun loadTopic(
         topicId: Int,
         userInitiated: Boolean = true,
-    ): ForumTopicResult =
-        withContext(ioDispatcher) {
-            val snapshot = settings.awaitReady()
-            val revision = cache.revision()
-            val page =
-                try {
-                    loadFilteredTopic(topicId, 0, snapshot, userInitiated)
-                } catch (failure: ForumApiException) {
-                    if (failure.topicMissing) {
-                        cache.removeTopic(topicId)
-                        forumData.deleteSnapshot(topicId)
+    ): ForumTopicResult {
+        val revision = cache.revision()
+        return topics.await(topicId to revision) {
+            withContext(ioDispatcher) {
+                val snapshot = settings.awaitReady()
+                val page =
+                    try {
+                        loadFilteredTopic(topicId, 0, snapshot, userInitiated)
+                    } catch (failure: ForumApiException) {
+                        if (failure.topicMissing) {
+                            cache.removeTopic(topicId)
+                            forumData.deleteSnapshot(topicId)
+                        }
+                        throw failure
                     }
-                    throw failure
-                }
-            val parsed =
-                ForumTopicParser.fromSettings(snapshot)
-                    .parse(
-                        topicId,
-                        page.html,
-                        page.parsedPage ?: ForumPage.parse(page.html),
-                    )
-            val info =
-                parsed.info ?: throw ForumApiException(ForumFailure.PARSING, "Empty forum response")
-            ensureActive()
-            cache.saveTopic(info, revision)
-            val created = saveSnapshot(info, page.createdAt)
-            ForumTopicResult(
-                info,
-                page.diagnostics + parsed.diagnostics,
-                page.sourceHtml,
-                created,
-            )
+                val parsed =
+                    ForumTopicParser.fromSettings(snapshot)
+                        .parse(
+                            topicId,
+                            page.html,
+                            page.parsedPage ?: ForumPage.parse(page.html),
+                        )
+                val info =
+                    parsed.info
+                        ?: throw ForumApiException(ForumFailure.PARSING, "Empty forum response")
+                ensureActive()
+                cache.saveTopic(info, revision)
+                val created = saveSnapshot(info, page.createdAt)
+                ForumTopicResult(
+                    info,
+                    page.diagnostics + parsed.diagnostics,
+                    page.sourceHtml,
+                    created,
+                )
+            }
         }
+    }
 
     private suspend fun saveSnapshot(info: ForumInfo, createdAt: Long?): Long? {
         val old = forumData.snapshot(info.topicId)
@@ -169,7 +175,17 @@ internal constructor(
         return created
     }
 
-    internal suspend fun confirmVerification(url: String) {
+    internal suspend fun verifyDeferredPage(url: String) {
+        val passed =
+            try {
+                ForumVerification.verify(url, transports.requests)
+            } catch (failure: ForumApiException) {
+                if (failure.statusCode != HttpStatusCode.TooManyRequests.value) throw failure
+                // The queue now owns the limit. Consume the deferred prompt without a confirmation
+                // GET.
+                return
+            }
+        if (!passed) return
         transports.requests.execute(true, url) {
             readForumPageResponse(url, false, settings.awaitReady(), emptyMap())
         }
@@ -189,16 +205,17 @@ internal constructor(
             }
         }
 
-    suspend fun topicPreview(
-        topicId: Int,
-        refresh: Boolean = false,
-    ): ForumTopicPreviewResult =
+    internal suspend fun freshTopic(topicId: Int): ForumInfo? =
         withContext(ioDispatcher) {
-            val cached = cache.readTopic(topicId)
+            cache.freshTopic(topicId)?.topicInfo()
+        }
+
+    suspend fun topicPreview(topicId: Int): ForumTopicPreviewResult =
+        withContext(ioDispatcher) {
+            val cached = cache.freshTopic(topicId)
             val info =
                 try {
-                    if (refresh || cached == null) loadTopic(topicId, userInitiated = false).info
-                    else cached
+                    cached?.topicInfo() ?: loadTopic(topicId, userInitiated = false).info
                 } catch (failure: ForumApiException) {
                     if (!failure.topicMissing) throw failure
                     return@withContext ForumTopicPreviewResult.Missing
@@ -218,6 +235,7 @@ internal constructor(
                         info.getVersionName().isNotBlank() &&
                             info.shortDescription?.isNotBlank() == true,
                 ),
+                cached?.checkedAt ?: System.currentTimeMillis(),
             )
         }
 

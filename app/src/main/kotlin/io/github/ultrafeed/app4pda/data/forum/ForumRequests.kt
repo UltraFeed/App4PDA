@@ -99,22 +99,35 @@ class ForumRequests(
             val recorded = recordFailure(failure)
             val duration = failure.retryAfterMillis ?: 0
             if (url != null && !failure.searchQuota && duration > 0) {
-                val now = wallTime()
-                val retryAt = now + duration.coerceAtMost(Long.MAX_VALUE - now)
-                limitedPages[url] =
-                    ForumApiException(
-                        failure.reason,
-                        failure.message.orEmpty(),
-                        failure.statusCode,
-                        cause = failure,
-                        retryAfterMillis = failure.retryAfterMillis,
-                        retryAt = retryAt,
-                    )
+                limitedPages[url] = withPageDeadline(failure, duration)
             }
             throw recorded
         } finally {
             nextAt = elapsedRealtime() + pacing.intervalMillis
         }
+    }
+
+    internal suspend fun recordVerificationLimit(
+        url: String,
+        failure: ForumApiException,
+    ): ForumApiException = mutex.withLock {
+        val duration = failure.retryAfterMillis ?: SEARCH_COOLDOWN_MILLIS
+        postpone(duration, failure)
+        withPageDeadline(failure, duration).also {
+            if (failure.retryAfterMillis != null) limitedPages[url] = it
+        }
+    }
+
+    private fun withPageDeadline(failure: ForumApiException, duration: Long): ForumApiException {
+        val now = wallTime()
+        return ForumApiException(
+            failure.reason,
+            failure.message.orEmpty(),
+            failure.statusCode,
+            cause = failure,
+            retryAfterMillis = failure.retryAfterMillis,
+            retryAt = now + duration.coerceAtMost(Long.MAX_VALUE - now),
+        )
     }
 
     private suspend fun recordFailure(failure: ForumApiException): ForumApiException {

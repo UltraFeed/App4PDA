@@ -126,7 +126,7 @@ object AppPolicy {
      */
     const val PLAY_CHECK_INTERVAL_MILLIS: Long = 60 * 60 * 1000L
 
-    /** Coalesce overlapping foreground/Worker digest metadata checks within one hour. */
-    const val DIGEST_METADATA_INTERVAL_MILLIS: Long = 60 * 60 * 1000L
+    /** Reuse a checked public topic across digest, catalog and details for one hour. */
+    const val FORUM_TOPIC_INTERVAL_MILLIS: Long = 60 * 60 * 1000L
     const val DIGEST_PREVIEW_BATCH_SIZE: Int = 10
 }

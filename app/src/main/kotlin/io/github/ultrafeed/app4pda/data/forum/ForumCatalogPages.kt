@@ -84,7 +84,7 @@ class ForumCatalogPageSource(
     private suspend fun topic(id: Int, userInitiated: Boolean): ForumListingPage {
         val info =
             try {
-                api.loadTopic(id, userInitiated = userInitiated).info
+                api.freshTopic(id) ?: api.loadTopic(id, userInitiated = userInitiated).info
             } catch (failure: ForumApiException) {
                 if (!failure.topicMissing) throw failure
                 cache.removeTopic(id)

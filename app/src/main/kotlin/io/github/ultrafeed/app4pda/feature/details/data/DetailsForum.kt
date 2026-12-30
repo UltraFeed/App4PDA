@@ -111,11 +111,19 @@ class DetailsForum(
         val debug: DetailsDiagnostics = DetailsDiagnostics(),
     )
 
-    internal suspend fun loadForum(topic: Int, previous: LoadedDetails?): ForumStage {
+    internal suspend fun loadForum(
+        topic: Int,
+        previous: LoadedDetails?,
+        force: Boolean,
+    ): ForumStage {
         if (topic <= 0) return ForumStage()
         return try {
-            val result = fetchForum(topic)
-            ForumStage(result.info, debug = result.detailsDiagnostics(context))
+            val cached = if (force) null else api.freshTopic(topic)
+            if (cached != null) ForumStage(cached, cached = true)
+            else {
+                val result = fetchForum(topic)
+                ForumStage(result.info, debug = result.detailsDiagnostics(context))
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: ForumApiException) {
@@ -157,7 +165,13 @@ class DetailsForum(
             problem =
                 SourceProblem.from(context, "4PDA", failure).let {
                     if (info != null)
-                        it.copy(description = context.getString(R.string.forum_cached_check_failed))
+                        it.copy(
+                            description =
+                                context.getString(
+                                    R.string.forum_cached_check_failed,
+                                    it.description,
+                                ),
+                        )
                     else it
                 },
             debug = DetailsDiagnostics(report = failure.stackTraceToString()),
