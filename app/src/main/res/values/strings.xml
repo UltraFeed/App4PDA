@@ -187,9 +187,13 @@
     <string name="menu_app_unlink">Отвязать</string>
     <string name="menu_debug">Отладка</string>
     <string name="menu_delete">Удалить</string>
-    <string name="transfer_corrupt">Не удалось прочитать состояние загрузки</string>
+    <string name="transfer_corrupt">Файлы или данные загрузки повреждены</string>
+    <string name="transfer_delete_file">Удалить файл и данные загрузки?</string>
     <string name="transfer_delete_corrupt">Остановить загрузку и удалить все файлы этого набора?</string>
     <string name="menu_downloads_rename">Переименовать</string>
+    <string name="download_name_taken">Файл с таким именем уже существует. Выберите другое имя.</string>
+    <string name="download_rename_failed">Не удалось переименовать файл.</string>
+    <string name="invalid_download_name">Введите имя файла без разделителей пути. Имена «.» и «..» недопустимы.</string>
     <string name="menu_info">Информация</string>
     <string name="menu_link">Связать</string>
     <string name="menu_open_forum">Открыть форум</string>

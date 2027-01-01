@@ -5,6 +5,7 @@ import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,10 +14,23 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** One foreground verification at a time. Browser clearance is never an account session. */
 internal object ForumVerification {
-    data class Request(val url: String, val result: CompletableDeferred<String?>)
+    sealed interface Outcome {
+        data class Cleared(val cookie: String) : Outcome
+
+        data object DocumentOnly : Outcome
+
+        data object Failed : Outcome
+    }
+
+    class Request(val url: String) {
+        val result = CompletableDeferred<Outcome?>()
+        var consumers = 0
+        var limit: ForumApiException? = null
+    }
 
     private val mutex = Mutex()
     private val pending = MutableStateFlow<Request?>(null)
@@ -63,23 +77,41 @@ internal object ForumVerification {
     }
 
     suspend fun verify(url: String, queue: ForumRequests? = null): Boolean {
-        val request = Request(ForumUrls.normalize(url), CompletableDeferred())
         val active = mutex.withLock {
             if (!foreground) return false
-            pending.value ?: request.also { pending.value = it }
+            val shared =
+                pending.value ?: Request(ForumUrls.normalize(url)).also { pending.value = it }
+            shared.consumers++
+            shared
         }
         return try {
-            val cookie = active.result.await()
-            if (cookie != null) clearance = cookie
-            cookie != null
+            when (val outcome = active.result.await()) {
+                is Outcome.Cleared -> {
+                    clearance = outcome.cookie
+                    true
+                }
+                Outcome.DocumentOnly,
+                Outcome.Failed,
+                null -> false
+            }
         } catch (failure: ForumApiException) {
-            if (active === request && queue != null)
-                throw queue.recordVerificationLimit(url, failure)
-            throw failure
+            if (queue == null) throw failure
+            throw withContext(NonCancellable) {
+                mutex.withLock {
+                    active.limit
+                        ?: queue.recordVerificationLimit(active.url, failure).also {
+                            active.limit = it
+                        }
+                }
+            }
         } finally {
-            if (active === request) {
-                request.result.complete(null)
-                pending.compareAndSet(request, null)
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    if (--active.consumers == 0) {
+                        active.result.complete(null)
+                        pending.compareAndSet(active, null)
+                    }
+                }
             }
         }
     }

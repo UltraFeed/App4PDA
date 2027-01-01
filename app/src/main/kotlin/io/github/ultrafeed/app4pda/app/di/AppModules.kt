@@ -55,6 +55,7 @@ import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadController
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadLocator
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadsRepository
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadsStorage
+import io.github.ultrafeed.app4pda.feature.downloads.data.TransferRangeGuard
 import io.github.ultrafeed.app4pda.feature.downloads.ui.AttachmentViewModel
 import io.github.ultrafeed.app4pda.feature.downloads.ui.DownloadsViewModel
 import io.github.ultrafeed.app4pda.feature.forum.ui.ForumPostViewModel
@@ -214,9 +215,11 @@ internal val dataModule = module {
             get<ForumRequests>(),
         )
     }
-    single<Ketch> {
+    single<Ketch>(createdAtStart = true) {
         Ketch.builder()
-            .setOkHttpClient(get<OkHttpClient>())
+            .setOkHttpClient(
+                get<OkHttpClient>().newBuilder().addInterceptor(TransferRangeGuard).build(),
+            )
             .setDownloadConfig(
                 DownloadConfig(
                     AppPolicy.HTTP_CONNECT_MILLIS,
@@ -240,6 +243,7 @@ internal val dataModule = module {
             get(named("io")),
             get<DownloadLocator>(),
             get<Ketch>(),
+            get<OkHttpClient>(),
         )
     } onClose { it?.close() }
     single { DownloadsRepository(get(), get(), get(), get(), get(), get(named("io"))) }

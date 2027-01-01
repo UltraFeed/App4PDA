@@ -104,10 +104,7 @@ class RuStoreRepository(
 ) {
     private val requests = Mutex()
     private var nextRequestAt = 0L
-    private val cacheOperations = Mutex()
-    private var cacheGeneration = 0L
-    private var clearedAt = 0L
-    private val removedAt = mutableMapOf<String, Long>()
+    internal val revisions = RuStoreRevisions()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -134,14 +131,16 @@ class RuStoreRepository(
                 }
         }
 
-    private val pageRequests = SharedRequests<String, RuStoreDetails>()
+    private val pageRequests = SharedRequests<Pair<String, Long>, RuStoreDetails>()
 
     suspend fun details(pack: String, refresh: Boolean = false): RuStoreDetails {
+        val revision = revisions.current(pack)
         if (!refresh)
             cached(pack, AppPolicy.PLAY_CHECK_INTERVAL_MILLIS)?.let {
+                revisions.currentOnly(pack, revision) {}
                 return it
             }
-        return pageRequests.await(pack) { fetchDetails(pack) }
+        return pageRequests.await(pack to revision) { fetchDetails(pack, revision) }
     }
 
     internal suspend fun versions(packages: List<String>): RuStoreBatch {
@@ -175,7 +174,7 @@ class RuStoreRepository(
         )
     }
 
-    private suspend fun fetchDetails(pack: String): RuStoreDetails {
+    private suspend fun fetchDetails(pack: String, revision: Long): RuStoreDetails {
         requireStorePackage(pack)
         val url =
             "https://backapi.rustore.ru/applicationData/overallInfo/"
@@ -183,15 +182,12 @@ class RuStoreRepository(
                 .newBuilder()
                 .addPathSegment(pack)
                 .build()
-        val revision = cacheOperations.withLock { cacheGeneration }
         val response =
             try {
                 json.decodeFromString<DetailsResponse>(request(Request.Builder().url(url)))
             } catch (missing: RuStoreUnavailable) {
                 withContext(ioDispatcher) {
-                    cacheOperations.withLock {
-                        cacheGeneration++
-                        removedAt[pack] = cacheGeneration
+                    revisions.remove(pack, revision) {
                         database.users().deleteRuStoreCache(pack)
                     }
                 }
@@ -204,20 +200,19 @@ class RuStoreRepository(
             "RuStore: package/version mismatch"
         }
         withContext(ioDispatcher) {
-            cacheOperations.withLock {
+            revisions.currentOnly(pack, revision) {
                 currentCoroutineContext().ensureActive()
-                if (revision >= clearedAt && revision >= (removedAt[pack] ?: 0L))
-                    database
-                        .users()
-                        .saveRuStoreCache(
-                            RuStoreCacheRecord(
-                                pack,
-                                info.versionName,
-                                info.versionCode,
-                                now(),
-                                json.encodeToString(info),
-                            ),
-                        )
+                database
+                    .users()
+                    .saveRuStoreCache(
+                        RuStoreCacheRecord(
+                            pack,
+                            info.versionName,
+                            info.versionCode,
+                            now(),
+                            json.encodeToString(info),
+                        ),
+                    )
             }
         }
         return info
@@ -273,10 +268,7 @@ class RuStoreRepository(
 
     suspend fun clearCache(): Unit =
         withContext(ioDispatcher) {
-            cacheOperations.withLock {
-                cacheGeneration++
-                clearedAt = cacheGeneration
-                removedAt.clear()
+            revisions.clear {
                 database.users().clearRuStoreCache()
             }
         }
@@ -358,5 +350,47 @@ class RuStoreRepository(
             retryAfterMillis(response.header("Retry-After"), receivedAt)?.takeIf { it > 0 }
                 ?: AppPolicy.RUSTORE_RETRY_DEFAULT_MILLIS
         return SourceRateLimited(receivedAt + duration.coerceAtMost(Long.MAX_VALUE - receivedAt))
+    }
+}
+
+internal class RuStoreRevisions {
+    private val cacheOperations = Mutex()
+    private var cacheGeneration = 0L
+    private var clearedAt = 0L
+    private val removedAt = mutableMapOf<String, Long>()
+
+    internal suspend fun cacheEpoch() = cacheOperations.withLock { clearedAt }
+
+    internal suspend fun publishIfCurrent(epoch: Long, publish: suspend () -> Unit) {
+        cacheOperations.withLock {
+            if (clearedAt == epoch) publish()
+        }
+    }
+
+    private fun requireCurrent(pack: String, revision: Long) {
+        if (revision < clearedAt || revision < (removedAt[pack] ?: 0L))
+            throw IOException("RuStore metadata invalidated")
+    }
+
+    suspend fun current(pack: String) = cacheOperations.withLock {
+        maxOf(clearedAt, removedAt[pack] ?: 0L)
+    }
+
+    suspend fun currentOnly(pack: String, revision: Long, block: suspend () -> Unit) =
+        cacheOperations.withLock {
+            requireCurrent(pack, revision)
+            block()
+        }
+
+    suspend fun remove(pack: String, revision: Long, block: suspend () -> Unit) =
+        currentOnly(pack, revision) {
+            removedAt[pack] = ++cacheGeneration
+            block()
+        }
+
+    suspend fun clear(block: suspend () -> Unit) = cacheOperations.withLock {
+        clearedAt = ++cacheGeneration
+        removedAt.clear()
+        block()
     }
 }

@@ -1,10 +1,9 @@
 package io.github.ultrafeed.app4pda.feature.downloads.data
 
-import android.content.Context
+import com.ketch.DownloadModel
 import com.ketch.Ketch
 import com.ketch.Status
-import io.github.ultrafeed.app4pda.R
-import io.github.ultrafeed.app4pda.core.network.SourceProblem
+import io.github.ultrafeed.app4pda.data.database.DownloadRecord
 import io.github.ultrafeed.app4pda.data.database.DownloadRecordsDao
 import java.io.File
 import java.io.IOException
@@ -17,70 +16,112 @@ import kotlinx.coroutines.withContext
 
 /** Completed-file metadata is independent of a transfer engine's historical jobs. */
 internal class DownloadRecords(
-    private val context: Context,
     private val engine: Ketch,
     private val dao: DownloadRecordsDao,
     private val storage: DownloadsStorage,
     private val ioDispatcher: CoroutineDispatcher,
     private val lock: Mutex,
 ) {
+    private data class Verification(
+        val path: String,
+        val size: Long,
+        val checksum: String,
+        val source: String,
+        val stamp: Pair<Long, Long>,
+    )
+
+    private val verified = mutableMapOf<String, Verification>()
+
+    private fun DownloadRecord.verification(stamp: Pair<Long, Long>) =
+        Verification(path, expectedBytes, checksum, source, stamp)
+
+    fun verifiedForListing(row: DownloadRecord, file: File): Boolean =
+        file.isFile &&
+            row.path == file.path &&
+            verified[row.url] == row.verification(file.length() to file.lastModified())
+
     suspend fun reconcile() =
         withContext(ioDispatcher) {
-            lock.withLock {
-                val tasks = engine.getAllDownloads().associateBy { it.metaData }
-                for (row in dao.downloads()) {
-                    currentCoroutineContext().ensureActive()
-                    val task = tasks[row.url] ?: continue
-                    val file = File(row.path)
-                    storage.requireDestination(file)
-                    var status = task.status.recordStatus()
-                    var reason = 0
-                    if (task.status == Status.SUCCESS && row.status != TransferStatus.COMPLETE) {
-                        try {
-                            row.verify(storage.requireFile(row.path))
-                        } catch (_: IllegalStateException) {
-                            status = TransferStatus.FAILED
-                            reason = TransferStatus.INTEGRITY_FAILURE
-                        } catch (_: IOException) {
-                            status = TransferStatus.FAILED
-                            reason = TransferStatus.INTEGRITY_FAILURE
-                        }
-                    }
-                    val updated =
-                        row.copy(
-                            status = status,
-                            totalBytes = if (file.isFile) file.length() else task.total,
-                            createdAt =
-                                if (status == TransferStatus.COMPLETE)
-                                    task.lastModified.takeIf { it > 0 } ?: file.lastModified()
-                                else row.createdAt,
-                            failureReason = reason,
-                            retryAt = 0,
-                        )
-                    if (updated != row) dao.saveDownload(updated)
+            val (tasks, records) =
+                lock.withLock {
+                    engine.getAllDownloads().associateBy { it.metaData } to dao.downloads()
                 }
+            verified.keys.retainAll(records.map { it.url }.toSet())
+            for (row in records) {
+                currentCoroutineContext().ensureActive()
+                val task = tasks[row.url]
+                if (task == null && row.status != TransferStatus.COMPLETE) continue
+                val file = File(row.path)
+                storage.requireDestination(file)
+                val stamp = file.length() to file.lastModified()
+                val updated = reconcileRecord(row, task, file, stamp)
+                if (updated != row)
+                    lock.withLock {
+                        if (dao.download(row.url) != row) return@withLock
+                        if (task != null) {
+                            val current = engine.getDownloadModelById(task.id) ?: return@withLock
+                            if (current.metaData != row.url || current.status != task.status)
+                                return@withLock
+                        }
+                        if (
+                            (task == null || task.status == Status.SUCCESS) &&
+                                stamp != (file.length() to file.lastModified())
+                        )
+                            return@withLock
+                        dao.saveDownload(updated)
+                    }
             }
+            lock.withLock { dao.downloads() }
         }
 
-    suspend fun unfinishedPaths(): Set<String> =
-        dao.unfinishedDownloadPaths(TransferStatus.COMPLETE)
-            .flatMap { listOf(it, "$it.temp") }
-            .toSet()
+    private fun intact(row: DownloadRecord, file: File, stamp: Pair<Long, Long>): Boolean {
+        if (
+            row.status == TransferStatus.COMPLETE &&
+                verified[row.url] == row.verification(stamp) &&
+                file.isFile
+        )
+            return true
+        verified.remove(row.url)
+        return try {
+            row.verify(storage.requireFile(row.path))
+            verified[row.url] = row.verification(stamp)
+            true
+        } catch (_: IllegalStateException) {
+            false
+        } catch (_: IOException) {
+            false
+        }
+    }
 
-    suspend fun finalFailure(): SourceProblem? =
-        dao.failedDownloads(TransferStatus.FAILED).firstOrNull()?.let {
-            SourceProblem(
-                "Downloads · ${if (it.failureReason == TransferStatus.INTEGRITY_FAILURE) "INTEGRITY" else "TRANSFER"}",
-                context.getString(
-                    if (it.failureReason == TransferStatus.INTEGRITY_FAILURE)
-                        R.string.transfer_integrity_failure
-                    else R.string.transfer_failed,
-                ),
+    private fun reconcileRecord(
+        row: DownloadRecord,
+        task: DownloadModel?,
+        file: File,
+        stamp: Pair<Long, Long>,
+    ): DownloadRecord {
+        val status = task?.status?.recordStatus() ?: row.status
+        if (
+            status == TransferStatus.COMPLETE &&
+                (row.failureReason == TransferStatus.INTEGRITY_FAILURE || !intact(row, file, stamp))
+        )
+            return row.copy(
+                status = TransferStatus.FAILED,
+                failureReason = TransferStatus.INTEGRITY_FAILURE,
             )
-        }
+        return row.copy(
+            status = status,
+            totalBytes = if (file.isFile) stamp.first else task?.total ?: row.totalBytes,
+            createdAt =
+                if (status == TransferStatus.COMPLETE && row.status != status)
+                    task?.lastModified?.takeIf { it > 0 } ?: stamp.second
+                else row.createdAt,
+            failureReason = 0,
+            retryAt = 0,
+        )
+    }
 
-    suspend fun completedRecords() =
-        dao.completedDownloads(TransferStatus.COMPLETE).associateBy { it.path }
+    suspend fun completed(path: String) =
+        dao.downloadsForPath(path).firstOrNull { it.status == TransferStatus.COMPLETE }
 
     suspend fun forget(path: String) =
         withContext(ioDispatcher) {

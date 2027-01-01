@@ -129,6 +129,9 @@ interface UserDao :
     RuStoreCacheDao, PlayCacheDao, InstalledRecordsDao, DownloadRecordsDao, UpdateNotificationDao
 
 interface RuStoreCacheDao {
+    @Query("SELECT versionCode FROM rustore_cache WHERE packageName = :pack")
+    suspend fun ruStoreVersion(pack: String): Long?
+
     @Query("SELECT * FROM rustore_cache WHERE packageName = :pack")
     suspend fun ruStoreCache(pack: String): RuStoreCacheRecord?
 
@@ -156,6 +159,9 @@ interface UpdateNotificationDao {
 }
 
 interface InstalledRecordsDao {
+    @Query("SELECT * FROM installed_apps WHERE `key` IN (:keys)")
+    suspend fun installedByKeys(keys: List<String>): List<InstalledRecord>
+
     @Query("SELECT * FROM installed_apps") suspend fun installed(): List<InstalledRecord>
 
     @Query(
@@ -194,17 +200,8 @@ interface InstalledRecordsDao {
 interface DownloadRecordsDao {
     @Query("SELECT * FROM download_tasks") suspend fun downloads(): List<DownloadRecord>
 
-    @Query("SELECT * FROM download_tasks WHERE status = :successful")
-    suspend fun completedDownloads(successful: Int): List<DownloadRecord>
-
     @Query("SELECT * FROM download_tasks WHERE path = :path")
     suspend fun downloadsForPath(path: String): List<DownloadRecord>
-
-    @Query("SELECT * FROM download_tasks WHERE status = :failed")
-    suspend fun failedDownloads(failed: Int): List<DownloadRecord>
-
-    @Query("SELECT path FROM download_tasks WHERE status != :successful")
-    suspend fun unfinishedDownloadPaths(successful: Int): List<String>
 
     @Query("SELECT * FROM download_tasks WHERE url = :url")
     suspend fun download(url: String): DownloadRecord?

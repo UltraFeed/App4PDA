@@ -1,5 +1,12 @@
 package io.github.ultrafeed.app4pda.feature.downloads
 
+import io.github.ultrafeed.app4pda.core.network.SourceProblem
+
+internal fun validDownloadName(name: String): Boolean =
+    name.isNotBlank() &&
+        name !in setOf(".", "..") &&
+        name.none { it == '/' || it == '\\' || it == '\u0000' }
+
 data class DownloadEntry(
     val id: String,
     val path: String,
@@ -12,13 +19,14 @@ data class DownloadEntry(
     val createdAt: Long = 0,
     val note: String? = null,
     val group: Boolean = false,
+    val expansion: Boolean = false,
 )
 
 data class DownloadsSnapshot(
     val transfers: List<ActiveDownload> = emptyList(),
     val entries: List<DownloadEntry> = emptyList(),
     val loading: Boolean = false,
-    val error: String? = null,
+    val error: SourceProblem? = null,
 )
 
 data class InstallRequest(
@@ -32,8 +40,8 @@ data class DownloadsUiState(
     val transfers: List<ActiveDownload> = emptyList(),
     val entries: List<DownloadEntry> = emptyList(),
     val loading: Boolean = false,
-    val error: String? = null,
-    val listError: String? = null,
+    val error: SourceProblem? = null,
+    val listError: SourceProblem? = null,
     val busy: Boolean = false,
     val pendingInstall: InstallRequest? = null,
     val exportProgress: Float? = null,
@@ -57,6 +65,10 @@ enum class TransferState {
 }
 
 sealed interface TransferTarget {
+    data class FailedFile(val key: String) : TransferTarget
+
+    data class BrokenManifest(val path: String) : TransferTarget
+
     data class Single(val id: Int) : TransferTarget
 
     data class Group(val path: String) : TransferTarget
@@ -69,6 +81,7 @@ data class ActiveDownload(
     val downloadedBytes: Long,
     val totalBytes: Long?,
     internal val paths: List<String> = emptyList(),
+    val canPause: Boolean = true,
 ) {
     val progress: Float?
         get() =

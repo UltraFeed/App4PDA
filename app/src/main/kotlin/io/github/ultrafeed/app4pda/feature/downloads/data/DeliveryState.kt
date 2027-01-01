@@ -15,7 +15,7 @@ internal enum class DeliveryState {
     CORRUPT,
 }
 
-internal const val DELIVERY_CONTROL = "transfer-state"
+internal const val DELIVERY_CONTROL = PlayDownloadGroup.CONTROL
 
 internal fun PlayDownloadGroup.control(): DeliveryState? {
     val file = AtomicFile(File(directory, DELIVERY_CONTROL))

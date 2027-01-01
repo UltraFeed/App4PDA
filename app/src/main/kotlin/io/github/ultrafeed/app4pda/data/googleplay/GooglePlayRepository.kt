@@ -8,6 +8,7 @@ import com.aurora.gplayapi.model.AppFile
 import com.aurora.gplayapi.model.Delivery
 import com.aurora.gplayapi.model.ItemFields
 import com.aurora.gplayapi.model.Restriction
+import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.network.SharedRequests
 import io.github.ultrafeed.app4pda.core.network.SourceHttpException
 import io.github.ultrafeed.app4pda.core.network.StoreReleaseChanged
@@ -90,15 +91,15 @@ internal constructor(
                 if (locale.language != "en" && requested.description.isBlank()) {
                     englishDescription(requested, revision, locale)
                 } else requested
-            if (
-                requestLocale() != locale ||
-                    !pageCache.save(details, locale.toLanguageTag(), revision)
-            )
-                throw PlaySourceException.Unavailable("Obsolete Play response")
+            requireCurrentLanguage(locale)
+            if (!pageCache.save(details, locale.toLanguageTag(), revision))
+                return currentDetails(packageName, locale)
+            requireCurrentLanguage(locale)
             details
         } catch (failure: PlaySourceException.NotFound) {
-            throw if (requestLocale() == locale && pageCache.remove(packageName, revision)) failure
-            else PlaySourceException.Unavailable("Obsolete Play response")
+            requireCurrentLanguage(locale)
+            if (pageCache.remove(packageName, revision)) throw failure
+            currentDetails(packageName, locale)
         }
     }
 
@@ -142,8 +143,8 @@ internal constructor(
 
     suspend fun versions(packages: List<String>): MarketBatch {
         val locale = requestLocale()
-        val names = packages.distinct().sorted()
-        return versionRequests.await(names to locale.toLanguageTag()) {
+        val names = packages.distinct()
+        return versionRequests.await(names.sorted() to locale.toLanguageTag()) {
             fetchVersions(names, locale)
         }
     }
@@ -155,7 +156,7 @@ internal constructor(
         val items = mutableListOf<PlayAppDetails>()
         val errors = mutableListOf<String>()
         var failure: Exception? = null
-        for (chunk in packages.chunked(DETAILS_BATCH_SIZE)) {
+        for (chunk in packages.chunked(AppPolicy.PLAY_BATCH_SIZE)) {
             try {
                 val found =
                     request(locale) { client ->
@@ -203,12 +204,20 @@ internal constructor(
     }
 }
 
+private suspend fun GooglePlayRepository.currentDetails(
+    pack: String,
+    locale: Locale,
+): PlayAppDetails {
+    val latest = cachedDetails(pack, locale.toLanguageTag())
+    requireCurrentLanguage(locale)
+    return latest ?: throw CancellationException("Play response superseded")
+}
+
 private fun GooglePlayRepository.requireCurrentLanguage(locale: Locale) {
     if (requestLocale() != locale) throw CancellationException("Play language changed")
 }
 
 // Bound a single Play details batch while retaining per-package outcomes.
-private const val DETAILS_BATCH_SIZE = 20
 
 internal fun App.toPlayDetails() =
     PlayAppDetails(

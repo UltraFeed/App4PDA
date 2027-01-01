@@ -129,4 +129,5 @@ object AppPolicy {
     /** Reuse a checked public topic across digest, catalog and details for one hour. */
     const val FORUM_TOPIC_INTERVAL_MILLIS: Long = 60 * 60 * 1000L
     const val DIGEST_PREVIEW_BATCH_SIZE: Int = 10
+    const val PLAY_BATCH_SIZE: Int = 20
 }

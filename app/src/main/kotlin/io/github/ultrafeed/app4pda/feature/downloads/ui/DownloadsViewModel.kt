@@ -6,10 +6,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import io.github.ultrafeed.app4pda.core.network.SourceProblem
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadEntry
-import io.github.ultrafeed.app4pda.feature.downloads.DownloadsSnapshot
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadsUiState
-import io.github.ultrafeed.app4pda.feature.downloads.InstallRequest
 import io.github.ultrafeed.app4pda.feature.downloads.TransferCommand
 import io.github.ultrafeed.app4pda.feature.downloads.TransferTarget
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadsRepository
@@ -26,38 +25,22 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class DownloadsViewModel(
-    private val source: StateFlow<DownloadsSnapshot>,
+    private val repository: DownloadsRepository,
     private val saved: SavedStateHandle,
-    private val operations: DownloadOperations,
 ) : ViewModel() {
-
-    constructor(
-        repository: DownloadsRepository,
-        saved: SavedStateHandle,
-    ) : this(
-        repository.state,
-        saved,
-        DownloadOperations(
-            { retry -> if (retry) repository.retry() else repository.refresh() },
-            repository::delete,
-            repository::rename,
-            repository::prepareInstall,
-            repository::export,
-            repository::transfer,
-        ),
-    )
-
     private val mutableState =
         MutableStateFlow(
             DownloadsUiState(),
         )
     private var exportWaiting = false
-    private var dismissedListError: String? = null
+    private var dismissedListError: SourceProblem? = null
+    private var failedAction: (suspend () -> Unit)? = null
+    private var failedExport: DownloadEntry? = null
     val state: StateFlow<DownloadsUiState> = mutableState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            source.collect { snapshot ->
+            repository.state.collect { snapshot ->
                 mutableState.update {
                     it.copy(
                         entries = snapshot.entries,
@@ -69,31 +52,41 @@ class DownloadsViewModel(
                 }
             }
         }
-        refresh()
     }
 
-    fun refresh(retryFailed: Boolean = false) {
+    fun retry(export: (DownloadEntry) -> Unit) {
+        val entry = failedExport
+        val operation = failedAction
+        consume(DownloadResult.ERROR)
+        when {
+            entry != null -> export(entry)
+            operation != null -> action(block = operation)
+            else -> refresh()
+        }
+    }
+
+    fun refresh() {
         dismissedListError = null
-        action { operations.reload(retryFailed) }
+        action { repository.refresh() }
     }
 
     fun delete(entry: DownloadEntry): Unit = action {
-        operations.deleteEntry(entry)
+        repository.delete(entry)
     }
 
     fun rename(entry: DownloadEntry, name: String): Unit = action {
-        operations.renameEntry(entry, name)
+        repository.rename(entry, name)
     }
 
     fun transfer(
         target: TransferTarget,
         command: TransferCommand,
     ): Unit = action {
-        operations.transfer(target, command)
+        repository.transfer(target, command)
     }
 
     fun install(entry: DownloadEntry): Unit = action {
-        val request = operations.installEntry(entry)
+        val request = repository.prepareInstall(entry)
         currentCoroutineContext().ensureActive()
         mutableState.update { it.copy(pendingInstall = request) }
     }
@@ -124,10 +117,10 @@ class DownloadsViewModel(
         viewModelScope.launch {
             try {
                 state.first { !it.busy }
-                action {
+                action(export = entry) {
                     mutableState.update { it.copy(exportProgress = 0f, exportComplete = false) }
                     try {
-                        operations.exportEntry(entry, destination) { value ->
+                        repository.export(entry, destination) { value ->
                             if (viewModelScope.isActive)
                                 mutableState.update {
                                     it.copy(
@@ -148,7 +141,11 @@ class DownloadsViewModel(
     }
 
     fun consume(result: DownloadResult) {
-        if (result == DownloadResult.ERROR) dismissedListError = state.value.listError
+        if (result == DownloadResult.ERROR) {
+            dismissedListError = state.value.listError
+            failedAction = null
+            failedExport = null
+        }
         mutableState.update { value ->
             when (result) {
                 DownloadResult.INSTALL -> value.copy(pendingInstall = null)
@@ -158,46 +155,33 @@ class DownloadsViewModel(
         }
     }
 
-    private fun action(block: suspend () -> Unit) {
+    private fun action(export: DownloadEntry? = null, block: suspend () -> Unit) {
         if (state.value.busy) return
+        failedAction = null
+        failedExport = null
         mutableState.update { it.copy(busy = true, error = null) }
+        suspend fun failed(error: Exception) {
+            currentCoroutineContext().ensureActive()
+            Logger.w(tag = "Downloads", messageString = "File operation failed", throwable = error)
+            failedExport = export
+            if (export == null) failedAction = block
+            mutableState.update { it.copy(error = repository.problem(error)) }
+        }
         viewModelScope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: IOException) {
-                currentCoroutineContext().ensureActive()
-                Logger.w(
-                    tag = "Downloads",
-                    messageString = "File operation failed",
-                    throwable = error,
-                )
-                mutableState.update { it.copy(error = "OPERATION_FAILED") }
+                failed(error)
             } catch (error: IllegalStateException) {
-                currentCoroutineContext().ensureActive()
-                Logger.w(
-                    tag = "Downloads",
-                    messageString = "File operation failed",
-                    throwable = error,
-                )
-                mutableState.update { it.copy(error = "OPERATION_FAILED") }
+                failed(error)
+            } catch (error: IllegalArgumentException) {
+                failed(error)
             } catch (error: SecurityException) {
-                currentCoroutineContext().ensureActive()
-                Logger.w(
-                    tag = "Downloads",
-                    messageString = "File operation failed",
-                    throwable = error,
-                )
-                mutableState.update { it.copy(error = "OPERATION_FAILED") }
+                failed(error)
             } catch (error: SQLException) {
-                currentCoroutineContext().ensureActive()
-                Logger.w(
-                    tag = "Downloads",
-                    messageString = "File operation failed",
-                    throwable = error,
-                )
-                mutableState.update { it.copy(error = "OPERATION_FAILED") }
+                failed(error)
             } finally {
                 mutableState.update { it.copy(busy = false) }
             }
@@ -210,17 +194,3 @@ enum class DownloadResult {
     EXPORT,
     ERROR,
 }
-
-/** The screen's file-operation port; tests can supply controlled file outcomes. */
-class DownloadOperations(
-    val reload: suspend (Boolean) -> Unit,
-    val deleteEntry: suspend (DownloadEntry) -> Unit,
-    val renameEntry: suspend (DownloadEntry, String) -> Unit,
-    val installEntry: suspend (DownloadEntry) -> InstallRequest,
-    val exportEntry: suspend (DownloadEntry, Uri, (Float) -> Unit) -> Unit,
-    val transfer:
-        suspend (
-            TransferTarget,
-            TransferCommand,
-        ) -> Unit,
-)

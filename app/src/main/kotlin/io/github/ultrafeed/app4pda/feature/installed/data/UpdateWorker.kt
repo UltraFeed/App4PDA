@@ -20,14 +20,17 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import co.touchlab.kermit.Logger
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.MainActivity
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.data.database.NotifiedRelease
 import io.github.ultrafeed.app4pda.data.database.UpdateNotificationDao
+import io.github.ultrafeed.app4pda.data.digest.DigestContentException
 import io.github.ultrafeed.app4pda.data.digest.ForumDigest
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
-import io.github.ultrafeed.app4pda.data.forum.ForumFailure
+import io.github.ultrafeed.app4pda.data.forum.stopsPreviewChain
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsDefaults
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
@@ -38,6 +41,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+private const val REFRESH_DIGEST = "refresh_digest"
 
 enum class UpdateCheckResult {
     COMPLETED,
@@ -62,7 +67,9 @@ class UpdateWorker(
                 UpdateCheckResult.PAUSED -> Result.success()
                 UpdateCheckResult.PARTIAL,
                 UpdateCheckResult.TEMPORARY_FAILURE -> Result.retry()
-                UpdateCheckResult.COMPLETED -> refreshDigest()
+                UpdateCheckResult.COMPLETED ->
+                    if (inputData.getBoolean(REFRESH_DIGEST, false)) refreshDigest()
+                    else Result.success()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -77,13 +84,16 @@ class UpdateWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: ForumApiException) {
-            if (
-                failure.reason == ForumFailure.VERIFICATION_REQUIRED ||
-                    failure.reason == ForumFailure.PAUSED ||
-                    failure.statusCode == HttpStatusCode.Forbidden.value
-            )
+            if (failure.stopsPreviewChain || failure.statusCode == HttpStatusCode.Forbidden.value)
                 Result.success()
             else Result.retry()
+        } catch (failure: DigestContentException) {
+            Logger.w(
+                tag = "ForumDigest",
+                messageString = "Unsupported digest content",
+                throwable = failure,
+            )
+            Result.success()
         } catch (_: IOException) {
             Result.retry()
         }
@@ -106,6 +116,7 @@ object UpdateSchedule {
             Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request =
             PeriodicWorkRequestBuilder<UpdateWorker>(minutes, TimeUnit.MINUTES)
+                .setInputData(workDataOf(REFRESH_DIGEST to true))
                 .setConstraints(
                     constraints,
                 )

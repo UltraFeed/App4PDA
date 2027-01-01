@@ -20,6 +20,7 @@ import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.rustore.RuStoreRepository
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import okhttp3.OkHttpClient
 
 internal class StoreDelivery(
     val packageName: String,
@@ -112,7 +113,6 @@ class DownloadLocator(
 
     internal suspend fun renew(
         row: DownloadRecord,
-        resolveForum: suspend (String) -> String,
     ): String {
         return when (row.source) {
             "play" -> {
@@ -146,14 +146,20 @@ class DownloadLocator(
 
             else -> {
                 check(row.locator.isNotBlank()) { "Fresh download link required" }
-                if (isForumHost(row.locator.toUri().host.orEmpty())) resolveForum(row.locator)
-                else row.locator
+                row.locator
             }
         }
     }
 
+    internal suspend fun resolve(http: OkHttpClient, url: String): TransferUrl {
+        val uri = url.toUri()
+        require(uri.scheme == "https") { "HTTPS download required" }
+        return if (isForumHost(uri.host.orEmpty())) publicUrl(url)
+        else TransferUrl(url, http.supportsResume(url))
+    }
+
     /** Resolve public file URLs without exporting account cookies to the transfer engine. */
-    internal suspend fun publicUrl(url: String): String {
+    private suspend fun publicUrl(url: String): TransferUrl {
         val current = ForumUrls.normalize(url).toUri()
         require(current.scheme == "https") { "HTTPS download required" }
         val session = settings.awaitReady().session
@@ -163,7 +169,7 @@ class DownloadLocator(
         if (isForumHost(current.host.orEmpty()) && session.cookies.isNotBlank())
             headers["Cookie"] = forumSessionCookies(session.cookies)
         val response =
-            requests.execute(true) {
+            requests.execute(true, current.toString()) {
                 pages
                     .readForumResponse(
                         "$current",
@@ -179,7 +185,7 @@ class DownloadLocator(
         // Require public access before handing the URL to the cookie-free transfer engine.
         val public =
             if (isForumHost(response.url.host))
-                requests.execute(true) {
+                requests.execute(true, response.url.toString()) {
                     pages
                         .readForumResponse(
                             response.url.toString(),
@@ -199,6 +205,9 @@ class DownloadLocator(
         check(public.code in HttpStatusCode.OK.value until HttpStatusCode.MultipleChoices.value) {
             "A public download URL is required"
         }
-        return response.url.toString()
+        return TransferUrl(
+            response.url.toString(),
+            supportsRanges(public.headers["Accept-Ranges"], public.headers["Content-Length"]),
+        )
     }
 }

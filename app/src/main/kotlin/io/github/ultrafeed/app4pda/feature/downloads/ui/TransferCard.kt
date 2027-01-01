@@ -36,7 +36,11 @@ internal fun TransferCard(
     if (deleting)
         ConfirmActionDialog(
             title = transfer.name,
-            text = stringResource(R.string.transfer_delete_corrupt),
+            text =
+                stringResource(
+                    if (transfer.target is TransferTarget.FailedFile) R.string.transfer_delete_file
+                    else R.string.transfer_delete_corrupt,
+                ),
             onConfirm = {
                 deleting = false
                 onCommand(transfer.target, TransferCommand.CANCEL)
@@ -93,18 +97,22 @@ private fun TransferActions(
                 TransferState.FAILED -> TransferCommand.RETRY
                 else -> TransferCommand.PAUSE
             }
-        TextButton({ onCommand(transfer.target, command) }) {
-            Text(
-                stringResource(
-                    when (command) {
-                        TransferCommand.RESUME -> R.string.transfer_resume
-                        TransferCommand.RETRY -> R.string.action_retry
-                        else -> R.string.transfer_pause
-                    },
-                ),
-            )
-        }
-        if (transfer.state == TransferState.CORRUPT)
+        if (transfer.target !is TransferTarget.BrokenManifest)
+            TextButton(
+                onClick = { onCommand(transfer.target, command) },
+                enabled = command != TransferCommand.PAUSE || transfer.canPause,
+            ) {
+                Text(
+                    stringResource(
+                        when (command) {
+                            TransferCommand.RESUME -> R.string.transfer_resume
+                            TransferCommand.RETRY -> R.string.action_retry
+                            else -> R.string.transfer_pause
+                        },
+                    ),
+                )
+            }
+        if (transfer.state == TransferState.CORRUPT || transfer.target is TransferTarget.FailedFile)
             TextButton(onDelete) {
                 Text(stringResource(R.string.menu_delete))
             }

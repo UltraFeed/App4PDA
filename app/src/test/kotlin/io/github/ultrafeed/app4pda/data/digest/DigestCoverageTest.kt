@@ -7,6 +7,13 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DigestCoverageTest {
+    @Test
+    fun unsupportedDocumentIsADigestContentFailure() {
+        assertThrows(DigestContentException::class.java) {
+            ForumDigestParser.parse("<html></html>", ForumDigestParser.URL)
+        }
+    }
+
     private val issues =
         listOf(
                 "26 октября 2026 - 02 ноября 2026",

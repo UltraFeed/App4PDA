@@ -77,9 +77,9 @@ interface ForumCacheDao {
     @Query("DELETE FROM entries WHERE topicId = :topic") suspend fun removeTopic(topic: Int)
 
     @Query(
-        "SELECT * FROM entries WHERE topicId = :topic AND messageId = :post LIMIT 1",
+        "SELECT * FROM entries WHERE topicId = :topic AND messageId = :post AND updatedAt > :cutoff LIMIT 1",
     )
-    suspend fun entry(topic: Int, post: Int): ForumCacheEntry?
+    suspend fun entry(topic: Int, post: Int, cutoff: Long): ForumCacheEntry?
 
     @Query("DELETE FROM entries WHERE updatedAt <= :cutoff") suspend fun expire(cutoff: Long)
 
@@ -105,7 +105,8 @@ interface ForumCacheDao {
     @Transaction
     suspend fun put(entry: ForumCacheEntry) {
         expire(entry.checkedAt - AppPolicy.CACHE_TTL_MILLIS)
-        val existing = entry(entry.topicId, entry.messageId)
+        val existing =
+            entry(entry.topicId, entry.messageId, entry.checkedAt - AppPolicy.CACHE_TTL_MILLIS)
         if (existing != null && existing.content.contentEquals(entry.content)) {
             checked(
                 existing.id,
@@ -133,10 +134,15 @@ class ForumCache(
     private val operations = Mutex()
     private var generation = 0L
 
-    internal suspend fun revision(): Long = operations.withLock { generation }
+    private val invalidated = mutableMapOf<Int, Long>()
+    private var sequence = 0L
+
+    internal suspend fun revision(topic: Int): Long = operations.withLock {
+        invalidated[topic] ?: generation
+    }
 
     suspend fun removeTopic(topic: Int): Unit = operations.withLock {
-        generation++
+        invalidated[topic] = ++sequence
         withContext(ioDispatcher) { open().entries().removeTopic(topic) }
     }
 
@@ -166,10 +172,11 @@ class ForumCache(
         return operations.withLock {
             withContext(ioDispatcher) {
                 val dao = open().entries()
-                dao.expire(
+                dao.entry(
+                    topicId,
+                    postId,
                     System.currentTimeMillis() - AppPolicy.CACHE_TTL_MILLIS,
                 )
-                dao.entry(topicId, postId)
             }
         }
     }
@@ -184,7 +191,7 @@ class ForumCache(
         revision: Long,
     ) {
         operations.withLock {
-            if (revision != generation) return@withLock
+            if (revision != (invalidated[topicId] ?: generation)) return@withLock
             withContext(ioDispatcher) {
                 open()
                     .entries()
@@ -205,7 +212,8 @@ class ForumCache(
     }
 
     suspend fun clear(): Unit = operations.withLock {
-        generation++
+        generation = ++sequence
+        invalidated.clear()
         withContext(ioDispatcher) {
             database?.close()
             database = null

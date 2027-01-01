@@ -14,13 +14,13 @@ import io.github.ultrafeed.app4pda.core.network.SourceProblem
 import io.github.ultrafeed.app4pda.core.packages.PackageInspector
 import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadGroup
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
-import io.github.ultrafeed.app4pda.feature.downloads.ActiveDownload
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadEntry
 import io.github.ultrafeed.app4pda.feature.downloads.DownloadsSnapshot
 import io.github.ultrafeed.app4pda.feature.downloads.InstallRequest
 import io.github.ultrafeed.app4pda.feature.downloads.TransferCommand
 import io.github.ultrafeed.app4pda.feature.downloads.TransferState
 import io.github.ultrafeed.app4pda.feature.downloads.TransferTarget
+import io.github.ultrafeed.app4pda.feature.downloads.validDownloadName
 import java.io.File
 import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
@@ -33,10 +33,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,7 +53,7 @@ internal constructor(
 ) {
     private val context = context.applicationContext as Application
     private val refreshLock = Mutex()
-    private val listing = ReadyDownloads()
+    private val listing = ReadyDownloads(controller.records)
     private val mutableState = MutableStateFlow(DownloadsSnapshot(loading = true))
     val state: StateFlow<DownloadsSnapshot> = mutableState.asStateFlow()
 
@@ -66,8 +66,13 @@ internal constructor(
                             R.string.downloads_cache_unavailable,
                         )
                     }
-                    controller.records.reconcile()
-                    val partialPaths = controller.records.unfinishedPaths()
+                    val records = controller.records.reconcile()
+                    val (complete, unfinished) =
+                        records.partition { it.status == TransferStatus.COMPLETE }
+                    val partialPaths =
+                        unfinished
+                            .flatMap { listOf(it.path, File(it.path).ketchTemporary().path) }
+                            .toSet()
                     val entries =
                         listing
                             .scan(
@@ -75,21 +80,17 @@ internal constructor(
                                 storage,
                                 packages,
                                 partialPaths,
-                                controller.records.completedRecords(),
+                                complete.associateBy { it.path },
                             )
                             .sortedWith(compareBy<DownloadEntry> { it.createdAt }.thenBy { it.id })
                     currentCoroutineContext().ensureActive()
-                    val transfers = controller.active()
-                    val failure = transferFailure(transfers)
+                    val transfers = controller.active(records)
                     mutableState.update {
                         it.copy(
                             transfers = transfers,
                             entries = entries,
                             loading = false,
-                            error =
-                                failure?.let { problem ->
-                                    "${problem.code}\n${problem.description}"
-                                },
+                            error = null,
                         )
                     }
                 } catch (cancelled: CancellationException) {
@@ -110,29 +111,25 @@ internal constructor(
 
     private fun scanFailed(failure: Throwable) {
         Logger.w(tag = "Downloads", messageString = "File scan failed", throwable = failure)
-        val problem = SourceProblem.from(context, "Downloads", failure)
-        mutableState.update { it.copy(error = "${problem.code}\n${problem.description}") }
+        mutableState.update { it.copy(error = problem(failure)) }
     }
 
-    private suspend fun transferFailure(
-        transfers: List<ActiveDownload>,
-    ) =
-        if (
-            transfers.any {
-                it.state == TransferState.FAILED
-            }
-        )
-            controller.records.finalFailure()
-                ?: SourceProblem(
-                    "Downloads · TRANSFER",
-                    context.getString(R.string.transfer_failed),
+    internal fun problem(failure: Throwable): SourceProblem =
+        when (failure) {
+            is FileAlreadyExistsException ->
+                SourceProblem(
+                    "Downloads · FILE_EXISTS",
+                    context.getString(R.string.download_name_taken),
                 )
-        else null
-
-    suspend fun retry() {
-        controller.retryFailed()
-        refresh()
-    }
+            is FileSystemException ->
+                if (failure.other != null)
+                    SourceProblem(
+                        "Downloads · FILE_OPERATION",
+                        context.getString(R.string.download_rename_failed),
+                    )
+                else SourceProblem.from(context, "Downloads", failure)
+            else -> SourceProblem.from(context, "Downloads", failure)
+        }
 
     suspend fun transfer(
         target: TransferTarget,
@@ -173,7 +170,9 @@ internal constructor(
                     }
                     .distinctUntilChanged()
                     .map {}
-            merge(storage.changes(ioDispatcher), changes, controller.groupEvents.map {})
+            combine(storage.changes(ioDispatcher), changes, controller.groupEvents) { _, _, _ ->
+                    Unit
+                }
                 .debounce(AppPolicy.FILE_EVENT_DEBOUNCE_MILLIS.milliseconds)
                 .collect { refresh() }
         } catch (cancelled: CancellationException) {
@@ -237,6 +236,10 @@ internal constructor(
                     check(group.directory.delete())
                     return@run
                 }
+                require(
+                    !entry.expansion &&
+                        File(path).parentFile?.parentFile != File(storage.directory, ".play"),
+                )
                 controller.records.forget(path)
                 storage.deleteFile(path)
             }
@@ -245,16 +248,11 @@ internal constructor(
 
     suspend fun rename(entry: DownloadEntry, name: String): Unit =
         withContext(ioDispatcher) {
-            require(
-                !entry.group &&
-                    name.isNotBlank() &&
-                    name != "." &&
-                    name != ".." &&
-                    name.none { it == '/' || it == '\\' || it == '\u0000' },
-            )
+            require(!entry.group && !entry.expansion && validDownloadName(name))
             val source = File(entry.path)
             val target = File(source.parentFile, name)
-            check(!target.exists() && source.renameTo(target)) { "Cannot rename ${entry.fileName}" }
+            if (target.exists()) throw FileAlreadyExistsException(target)
+            if (!source.renameTo(target)) throw FileSystemException(source, target)
             controller.records.renamed(entry.path, target.path)
             refresh()
         }
@@ -313,6 +311,6 @@ internal constructor(
 
     private suspend fun verifiedFile(path: String): File =
         storage.requireFile(path).also { file ->
-            controller.records.completedRecords()[file.path]?.verify(file)
+            controller.records.completed(file.path)?.verify(file)
         }
 }

@@ -117,13 +117,15 @@ internal constructor(
         topicId: Int,
         userInitiated: Boolean = true,
     ): ForumTopicResult {
-        val revision = cache.revision()
-        return topics.await(topicId to revision) {
+        val revision = cache.revision(topicId)
+        return topics.await(topicId to revision, userInitiated) {
             withContext(ioDispatcher) {
                 val snapshot = settings.awaitReady()
                 val page =
                     try {
-                        loadFilteredTopic(topicId, 0, snapshot, userInitiated)
+                        // SharedRequests supplies the live priority, including when the first
+                        // caller leaves.
+                        loadFilteredTopic(topicId, 0, snapshot, userInitiated = false)
                     } catch (failure: ForumApiException) {
                         if (failure.topicMissing) {
                             cache.removeTopic(topicId)
@@ -176,18 +178,14 @@ internal constructor(
     }
 
     internal suspend fun verifyDeferredPage(url: String) {
-        val passed =
-            try {
-                ForumVerification.verify(url, transports.requests)
-            } catch (failure: ForumApiException) {
-                if (failure.statusCode != HttpStatusCode.TooManyRequests.value) throw failure
-                // The queue now owns the limit. Consume the deferred prompt without a confirmation
-                // GET.
-                return
+        try {
+            if (!ForumVerification.verify(url, transports.requests)) return
+            transports.requests.execute(true, url) {
+                readForumPageResponse(url, false, settings.awaitReady(), emptyMap())
             }
-        if (!passed) return
-        transports.requests.execute(true, url) {
-            readForumPageResponse(url, false, settings.awaitReady(), emptyMap())
+        } catch (failure: ForumApiException) {
+            // Either the main document or its confirmation GET can hand a limit to the queue.
+            if (failure.statusCode != HttpStatusCode.TooManyRequests.value) throw failure
         }
     }
 

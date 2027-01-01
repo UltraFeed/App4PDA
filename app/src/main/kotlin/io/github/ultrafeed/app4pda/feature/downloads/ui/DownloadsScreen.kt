@@ -41,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import io.github.ultrafeed.app4pda.R
 import io.github.ultrafeed.app4pda.app.navigation.ScrollToTopOnReselection
 import io.github.ultrafeed.app4pda.core.formatting.DisplayFormats
-import io.github.ultrafeed.app4pda.core.network.SourceProblem
 import io.github.ultrafeed.app4pda.core.ui.components.AppErrorCard
 import io.github.ultrafeed.app4pda.core.ui.components.ConfirmActionDialog
 import io.github.ultrafeed.app4pda.core.ui.theme.AppLayout
@@ -51,6 +50,7 @@ import io.github.ultrafeed.app4pda.feature.downloads.DownloadsUiState
 import io.github.ultrafeed.app4pda.feature.downloads.TransferCommand
 import io.github.ultrafeed.app4pda.feature.downloads.TransferTarget
 import io.github.ultrafeed.app4pda.feature.downloads.overallProgress
+import io.github.ultrafeed.app4pda.feature.downloads.validDownloadName
 
 @Composable
 fun DownloadsScreen(
@@ -225,9 +225,16 @@ private fun RenameDownloadDialog(
         onDismissRequest = { onDismiss() },
         title = { Text(stringResource(R.string.menu_downloads_rename)) },
         text = {
+            val valid = validDownloadName(renameText)
             OutlinedTextField(
                 renameText,
                 onTextChanged,
+                isError = !valid,
+                supportingText =
+                    if (valid) null
+                    else {
+                        { Text(stringResource(R.string.invalid_download_name)) }
+                    },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -238,7 +245,7 @@ private fun RenameDownloadDialog(
                     onRename(entry, renameText)
                     onDismiss()
                 },
-                enabled = renameText.isNotBlank(),
+                enabled = validDownloadName(renameText) && renameText != entry.fileName,
             ) {
                 Text(stringResource(AndroidR.string.ok))
             }
@@ -290,17 +297,8 @@ private fun DownloadStatus(
 ) {
     (state.error ?: state.listError)?.let { error ->
         AppErrorCard(
-            problem =
-                SourceProblem(
-                    if (error.contains(" · ")) error.substringBefore('\n')
-                    else "Downloads · OPERATION_FAILED",
-                    if (error.contains('\n')) error.substringAfter('\n')
-                    else stringResource(R.string.source_problem_unknown),
-                ),
-            onRetry = {
-                onDismissError()
-                onRefresh()
-            },
+            problem = error,
+            onRetry = onRefresh,
             onDismiss = onDismissError,
             modifier = Modifier.padding(AppLayout.content),
         )

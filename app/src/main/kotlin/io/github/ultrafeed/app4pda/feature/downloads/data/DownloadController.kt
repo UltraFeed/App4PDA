@@ -7,21 +7,21 @@ import com.ketch.Ketch
 import com.ketch.Status
 import io.github.ultrafeed.app4pda.data.database.DownloadRecord
 import io.github.ultrafeed.app4pda.data.database.DownloadRecordsDao
-import io.github.ultrafeed.app4pda.data.forum.isForumHost
 import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadFile
-import io.github.ultrafeed.app4pda.data.googleplay.PlayDownloadGroup
 import io.github.ultrafeed.app4pda.data.googleplay.PlayFileType
 import io.github.ultrafeed.app4pda.feature.downloads.ActiveDownload
 import io.github.ultrafeed.app4pda.feature.downloads.TransferCommand
 import io.github.ultrafeed.app4pda.feature.downloads.TransferState
 import io.github.ultrafeed.app4pda.feature.downloads.TransferTarget
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 
 /** Ketch owns transfers; the app retains source resolution and integrity metadata. */
 class DownloadController(
@@ -31,12 +31,14 @@ class DownloadController(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     internal val locator: DownloadLocator,
     private val engine: Ketch,
+    private val http: OkHttpClient,
 ) : AutoCloseable {
     val submissions: DownloadSubmissions = DownloadSubmissions(this, locator, ioDispatcher)
 
     private val lock = Mutex()
-    internal val records =
-        DownloadRecords(context.applicationContext, engine, dao, storage, ioDispatcher, lock)
+    private val application = context.applicationContext
+    private val singleSubmissions = ConcurrentHashMap.newKeySet<Triple<String, String, Long>>()
+    internal val records = DownloadRecords(engine, dao, storage, ioDispatcher, lock)
     private val groups =
         DeliveryTransfers(
             context.applicationContext,
@@ -79,10 +81,7 @@ class DownloadController(
         partName: String = "",
     ): Long =
         withContext(ioDispatcher) {
-            val resolved =
-                if (isForumHost(url.toUri().host.orEmpty())) locator.publicUrl(url) else url
-            require(resolved.toUri().scheme == "https") { "HTTPS download required" }
-            val resumable = engine.getContentLength(resolved) > 0
+            val (resolved, resumable) = locator.resolve(http, url)
             lock.withLock {
                 storage.requireDestination(destination)
                 val existing =
@@ -134,7 +133,7 @@ class DownloadController(
         check(!destination.exists() || destination.delete()) {
             "Cannot replace incomplete download"
         }
-        val temporary = File(destination.path + ".temp")
+        val temporary = destination.ketchTemporary()
         check(!temporary.exists() || temporary.delete()) { "Cannot replace partial download" }
         return engine
             .downloadSync(
@@ -156,7 +155,7 @@ class DownloadController(
         version: Long,
         delivery: List<PlayDownloadFile>,
         source: String = "play",
-    ): Unit =
+    ): Boolean =
         withContext(ioDispatcher) {
             val single =
                 delivery.singleOrNull()?.takeIf {
@@ -164,39 +163,72 @@ class DownloadController(
                         (it.type == PlayFileType.BASE || it.type == PlayFileType.APK)
                 }
             if (single != null) {
-                enqueue(
-                    single.url,
-                    storage.uniqueDestination("$packageName-$version.apk"),
-                    source = source,
-                    pack = packageName,
-                    version = version,
-                    partIndex = 0,
-                    expectedBytes = single.size,
-                    checksum = single.checksum,
-                    partName = single.name,
-                )
-                return@withContext
+                val key = Triple(source, packageName, version)
+                if (!singleSubmissions.add(key)) return@withContext false
+                try {
+                    val active =
+                        engine
+                            .getAllDownloads()
+                            .filterNot {
+                                it.status in setOf(Status.SUCCESS, Status.FAILED, Status.CANCELLED)
+                            }
+                            .map { it.metaData }
+                            .toSet()
+                    if (
+                        dao.downloads().any {
+                            it.url in active &&
+                                Triple(it.source, it.packageName, it.versionCode) == key
+                        }
+                    )
+                        return@withContext false
+                    enqueue(
+                        single.url,
+                        storage.uniqueDestination("$packageName-$version.apk"),
+                        source = source,
+                        pack = packageName,
+                        version = version,
+                        partIndex = 0,
+                        expectedBytes = single.size,
+                        checksum = single.checksum,
+                        partName = single.name,
+                    )
+                    return@withContext true
+                } finally {
+                    singleSubmissions.remove(key)
+                }
             }
-            val group =
-                PlayDownloadGroup.create(
-                    storage.directory,
-                    packageName,
-                    version,
-                    delivery,
-                    source,
-                )
-            groups.submit(group, delivery)
+            groups.submit(packageName, version, delivery, source)
         }
 
     val events: Flow<List<DownloadModel>>
         get() = engine.observeDownloads()
 
-    suspend fun active(snapshot: List<DownloadModel>? = null): List<ActiveDownload> =
+    internal suspend fun active(records: List<DownloadRecord>): List<ActiveDownload> =
         withContext(ioDispatcher) {
-            val failed = dao.failedDownloads(TransferStatus.FAILED).map { it.url }.toSet()
-            val tasks = snapshot ?: engine.getAllDownloads()
-            val (members, deliveries) = groups.active(tasks)
+            val rows = records.associateBy { it.url }
+            val failed = rows.filterValues { it.status == TransferStatus.FAILED }
+            val tasks = engine.getAllDownloads()
+            val (members, deliveries) = groups.active(tasks, rows.values)
+            val failedFiles =
+                failed.values
+                    .filter {
+                        File(it.path).parentFile?.parentFile != File(storage.directory, ".play")
+                    }
+                    .map { row ->
+                        val file = File(row.path)
+                        ActiveDownload(
+                            TransferTarget.FailedFile(row.url),
+                            file.name,
+                            if (row.failureReason == TransferStatus.INTEGRITY_FAILURE)
+                                TransferState.CORRUPT
+                            else TransferState.FAILED,
+                            transferBytes(file),
+                            row.expectedBytes.takeIf { it > 0 },
+                            listOf(row.path),
+                        )
+                    }
             deliveries +
+                failedFiles +
                 tasks
                     .filter {
                         it.id !in members &&
@@ -205,21 +237,14 @@ class DownloadController(
                                     storage.directory,
                                     ".play",
                                 ) &&
-                            (it.status !in
+                            it.metaData !in failed &&
+                            it.status !in
                                 setOf(
                                     Status.SUCCESS,
                                     Status.CANCELLED,
-                                ) || it.metaData in failed)
-                    }
-                    .map {
-                        it.toTransfer().let { transfer ->
-                            if (it.metaData in failed)
-                                transfer.copy(
-                                    state = TransferState.FAILED,
                                 )
-                            else transfer
-                        }
                     }
+                    .map { it.toTransfer(rows[it.metaData]?.expectedBytes) }
         }
 
     suspend fun command(
@@ -228,6 +253,11 @@ class DownloadController(
     ): Unit =
         withContext(ioDispatcher) {
             when (target) {
+                is TransferTarget.FailedFile -> failedFileCommand(target.key, command)
+                is TransferTarget.BrokenManifest -> {
+                    require(command == TransferCommand.CANCEL)
+                    groups.deleteBroken(target.path)
+                }
                 is TransferTarget.Group ->
                     withContext(ioDispatcher) {
                         groups.command(
@@ -245,36 +275,70 @@ class DownloadController(
         command: TransferCommand,
     ) {
         when (command) {
-            TransferCommand.PAUSE -> engine.pause(id)
-            TransferCommand.RESUME -> engine.resume(id)
-            TransferCommand.CANCEL -> engine.cancel(id)
+            TransferCommand.PAUSE ->
+                if (engine.getDownloadModelById(id)?.toTransfer()?.canPause == true)
+                    engine.pauseTransfers(setOf(id))
+            TransferCommand.RESUME -> engine.resumeTransfer(id)
+            TransferCommand.CANCEL -> cancelSingle(id)
             TransferCommand.RETRY -> {
                 val model = engine.getDownloadModelById(id) ?: return
                 val row = dao.download(model.metaData) ?: return
-                val fresh = locator.renew(row, locator::publicUrl)
-                val resumable = engine.getContentLength(fresh) > 0
-                engine.removeTransfer(id)
-                lock.withLock {
-                    start(row, fresh, resumable)
-                    dao.saveDownload(
-                        row.copy(status = TransferStatus.PENDING, failureReason = 0, retryAt = 0),
-                    )
-                }
+                failedFileCommand(row.url, command)
             }
         }
     }
 
-    suspend fun retryFailed() {
-        active()
-            .filter {
-                it.state == TransferState.FAILED
+    private suspend fun failedFileCommand(key: String, command: TransferCommand) {
+        val row = dao.download(key)?.takeIf { it.status == TransferStatus.FAILED } ?: return
+        val file = File(row.path)
+        storage.requireDestination(file)
+        require(file.parentFile?.parentFile != File(storage.directory, ".play"))
+        val fresh =
+            if (command == TransferCommand.RETRY) locator.resolve(http, locator.renew(row))
+            else null
+        lock.withLock {
+            if (dao.download(key) != row) return
+            val task = engine.getAllDownloads().firstOrNull { it.metaData == key }
+            if (task != null) {
+                check(task.status in setOf(Status.SUCCESS, Status.FAILED, Status.CANCELLED))
+                engine.removeTransfer(task.id)
             }
-            .forEach {
-                command(
-                    it.target,
-                    TransferCommand.RETRY,
+            if (fresh != null) {
+                start(row, fresh.url, fresh.resumable)
+                dao.saveDownload(
+                    row.copy(status = TransferStatus.PENDING, failureReason = 0, retryAt = 0),
                 )
+            } else {
+                require(command == TransferCommand.CANCEL)
+                storage.deleteFile(file.path)
+                storage.deleteFile(file.ketchTemporary().path)
+                dao.deleteDownload(key)
             }
+        }
+    }
+
+    private suspend fun cancelSingle(id: Int) {
+        val task =
+            engine.getDownloadModelById(id)?.takeUnless { it.status == Status.SUCCESS } ?: return
+        val row = dao.download(task.metaData) ?: return
+        engine.stopTransfer(application, id)
+        lock.withLock {
+            val current = engine.getDownloadModelById(id)
+            if (
+                current != null &&
+                    (current.status != Status.CANCELLED || current.metaData != row.url)
+            )
+                return@withLock
+            val file = File(row.path)
+            if (file.exists() || dao.download(row.url)?.path != row.path) return@withLock
+            storage.requireDestination(file)
+            if (current != null) engine.removeTransfer(id)
+            storage.deleteFile(file.ketchTemporary().path)
+            dao.deleteDownload(row.url)
+            file.parentFile
+                ?.takeIf { it.parentFile == storage.directory && it.name != ".play" }
+                ?.delete()
+        }
     }
 
     override fun close() {

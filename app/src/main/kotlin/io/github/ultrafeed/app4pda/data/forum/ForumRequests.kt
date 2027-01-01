@@ -3,11 +3,13 @@ package io.github.ultrafeed.app4pda.data.forum
 import android.os.SystemClock
 import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.AppPolicy.SEARCH_COOLDOWN_MILLIS
+import io.github.ultrafeed.app4pda.core.network.RequestPriority
 import io.github.ultrafeed.app4pda.data.database.ForumDao
 import io.github.ultrafeed.app4pda.data.database.ForumQueueState
 import io.ktor.http.HttpStatusCode
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,6 +25,7 @@ class ForumRequests(
     private var nextAt = 0L
     private val limitedPages = mutableMapOf<String, ForumApiException>()
     private var backgroundFailure: ForumApiException? = null
+    private var serverDeadline = 0L
     private val pacing = ForumPacing()
 
     suspend fun <T> execute(
@@ -30,16 +33,25 @@ class ForumRequests(
         url: String? = null,
         action: suspend () -> T,
     ): T {
-        if (userInitiated) interactive.incrementAndGet()
+        val priority = if (userInitiated) null else currentCoroutineContext()[RequestPriority]
+        var foreground = false
         try {
             var turn: RequestTurn<T>
             do {
-                turn = mutex.withLock { takeTurn(userInitiated, url, action) }
+                val manual = priority?.interactive ?: userInitiated
+                if (foreground != manual) {
+                    foreground = manual
+                    interactive.addAndGet(if (manual) 1 else -1)
+                }
+                turn = mutex.withLock {
+                    if (priority != null && priority.interactive != foreground) RequestTurn.Wait(0)
+                    else takeTurn(foreground, url, action)
+                }
                 if (turn is RequestTurn.Wait) delay(turn.millis.milliseconds)
             } while (turn is RequestTurn.Wait)
             return (turn as RequestTurn.Completed).value
         } finally {
-            if (userInitiated) interactive.decrementAndGet()
+            if (foreground) interactive.decrementAndGet()
         }
     }
 
@@ -57,7 +69,9 @@ class ForumRequests(
             // No request can move nextAt earlier. Recheck priority and limits after waking.
             RequestTurn.Wait(pause)
         } else {
-            RequestTurn.Completed(perform(userInitiated, url, action))
+            val manual =
+                userInitiated || currentCoroutineContext()[RequestPriority]?.interactive == true
+            RequestTurn.Completed(perform(manual, url, action))
         }
     }
 
@@ -67,7 +81,9 @@ class ForumRequests(
         limitedPages[url]?.let { throw it }
         if (userInitiated) return
         val retryAt = dao.queueState()?.retryAt ?: 0L
-        if (retryAt > wallTime()) {
+        if (
+            retryAt > wallTime() && currentCoroutineContext()[RequestPriority]?.interactive != true
+        ) {
             throw ForumApiException(
                 ForumFailure.PAUSED,
                 "Background forum requests are deferred",
@@ -75,7 +91,7 @@ class ForumRequests(
                 retryAt = retryAt,
             )
         }
-        backgroundFailure = null
+        if (retryAt <= wallTime()) backgroundFailure = null
     }
 
     private suspend fun <T> perform(
@@ -86,11 +102,17 @@ class ForumRequests(
         try {
             return action().also {
                 pacing.succeeded()
-                if (userInitiated) {
+                if (
+                    userInitiated && backgroundFailure?.reason == ForumFailure.VERIFICATION_REQUIRED
+                ) {
                     dao.queueState()
                         ?.takeIf { state -> state.retryAt > wallTime() }
                         ?.let { state ->
-                            dao.saveQueueState(state.copy(retryAt = 0))
+                            dao.saveQueueState(
+                                state.copy(
+                                    retryAt = serverDeadline.takeIf { it > wallTime() } ?: 0L,
+                                ),
+                            )
                             backgroundFailure = null
                         }
                 }
@@ -111,10 +133,10 @@ class ForumRequests(
         url: String,
         failure: ForumApiException,
     ): ForumApiException = mutex.withLock {
-        val duration = failure.retryAfterMillis ?: SEARCH_COOLDOWN_MILLIS
+        val duration = failure.retryAfterMillis?.takeIf { it > 0 } ?: SEARCH_COOLDOWN_MILLIS
         postpone(duration, failure)
         withPageDeadline(failure, duration).also {
-            if (failure.retryAfterMillis != null) limitedPages[url] = it
+            if ((failure.retryAfterMillis ?: 0) > 0) limitedPages[url] = it
         }
     }
 
@@ -134,14 +156,14 @@ class ForumRequests(
         val quota =
             !failure.searchQuota &&
                 (failure.statusCode == HttpStatusCode.TooManyRequests.value ||
-                    failure.retryAfterMillis != null)
-        when {
+                    (failure.retryAfterMillis ?: 0) > 0)
+        return when {
             failure.reason == ForumFailure.VERIFICATION_REQUIRED -> {
                 val duration =
                     failure.retryAfterMillis?.takeIf { it > 0 }
                         ?: AppPolicy.FORUM_VERIFICATION_COOLDOWN_MILLIS
                 val retryAt = postpone(duration, failure)
-                return ForumApiException(
+                ForumApiException(
                     failure.reason,
                     failure.message.orEmpty(),
                     failure.statusCode,
@@ -152,20 +174,29 @@ class ForumRequests(
             }
 
             quota -> {
-                val duration = failure.retryAfterMillis ?: SEARCH_COOLDOWN_MILLIS
-                postpone(duration, failure)
+                val duration = failure.retryAfterMillis?.takeIf { it > 0 } ?: SEARCH_COOLDOWN_MILLIS
+                withPageDeadline(failure, duration).also { postpone(duration, failure) }
             }
 
             (failure.statusCode ?: 0) >= HttpStatusCode.InternalServerError.value ||
-                failure.reason == ForumFailure.NETWORK -> pacing.failed()
+                failure.reason == ForumFailure.NETWORK -> failure.also { pacing.failed() }
+            else -> failure
         }
-        return failure
     }
 
     private suspend fun postpone(duration: Long, failure: ForumApiException): Long {
         val state = dao.queueState() ?: ForumQueueState()
         val now = wallTime()
         val requestedAt = now + duration.coerceIn(0, Long.MAX_VALUE - now)
+        // After restart an unknown persisted deadline may be a server limit.
+        if (backgroundFailure == null) serverDeadline = maxOf(serverDeadline, state.retryAt)
+        if (
+            failure.reason != ForumFailure.VERIFICATION_REQUIRED ||
+                failure.statusCode == HttpStatusCode.TooManyRequests.value ||
+                (failure.retryAfterMillis ?: 0) > 0
+        ) {
+            serverDeadline = maxOf(serverDeadline, requestedAt)
+        }
         val retryAt = maxOf(state.retryAt, requestedAt)
         dao.saveQueueState(state.copy(retryAt = retryAt))
         if (requestedAt >= state.retryAt) backgroundFailure = failure

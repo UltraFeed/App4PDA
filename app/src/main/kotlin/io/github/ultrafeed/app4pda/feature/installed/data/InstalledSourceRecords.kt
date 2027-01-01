@@ -1,6 +1,7 @@
 package io.github.ultrafeed.app4pda.feature.installed.data
 
 import androidx.room.withTransaction
+import io.github.ultrafeed.app4pda.core.AppPolicy
 import io.github.ultrafeed.app4pda.core.packages.LocalPackage
 import io.github.ultrafeed.app4pda.data.database.InstalledRecord
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
@@ -21,10 +22,14 @@ internal class InstalledSourceRecords(
 ) {
     private val users = database.users()
 
-    internal suspend fun ruStoreAllowed(expected: InstalledApp): Boolean =
-        users.installed(expected.key)?.let {
-            it.local == expected.local && !it.preferences.hidden && !it.preferences.ignoreRuStore
-        } == true
+    internal suspend fun ruStoreAllowed(chunk: List<InstalledApp>): List<InstalledApp> {
+        val records = users.installedByKeys(chunk.map { it.key }).associateBy { it.key }
+        return chunk.filter { app ->
+            records[app.key]?.let {
+                it.local == app.local && !it.preferences.hidden && !it.preferences.ignoreRuStore
+            } == true
+        }
+    }
 
     internal suspend fun applyForum(
         expected: InstalledRecord,
@@ -98,8 +103,13 @@ internal class InstalledSourceRecords(
             currentCoroutineContext().ensureActive()
             if (!settings.current.isGooglePlayCheckEnabled) return@transaction
             val now = System.currentTimeMillis()
+            val records =
+                requested.keys
+                    .chunked(AppPolicy.PLAY_BATCH_SIZE)
+                    .flatMap { users.installedByKeys(it) }
+                    .associateBy { it.key }
             for (name in batch.unresolved) {
-                val old = matchingPackage(name, requested) ?: continue
+                val old = matchingPackage(name, requested, records) ?: continue
                 if (old.playDiscovery.checkedAt <= batch.startedAt)
                     users.saveInstalled(
                         old.copy(playDiscovery = old.playDiscovery.copy(checkedAt = now)),
@@ -111,6 +121,7 @@ internal class InstalledSourceRecords(
                     matchingPackage(
                             release.packageName,
                             requested,
+                            records,
                         )
                         ?.takeIf { it.playDiscovery.checkedAt < batch.startedAt } ?: continue
                 users.saveInstalled(old.copy(playDiscovery = SourceDiscovery(true, now)))
@@ -126,6 +137,7 @@ internal class InstalledSourceRecords(
     ) = transaction {
         if (!settings.current.isRuStoreCheckEnabled) return@transaction
         val row = users.installed(info.packageName) ?: return@transaction
+        if (users.ruStoreVersion(info.packageName) != info.versionCode) return@transaction
         if (row.local == expected && !row.preferences.hidden && !row.preferences.ignoreRuStore)
             users.saveInstalled(
                 row.copy(ruStoreDiscovery = SourceDiscovery(true, System.currentTimeMillis())),
@@ -135,6 +147,7 @@ internal class InstalledSourceRecords(
     internal suspend fun ruStoreUnavailable(expected: InstalledApp) = transaction {
         if (!settings.current.isRuStoreCheckEnabled) return@transaction
         val row = users.installed(expected.packageName) ?: return@transaction
+        if (users.ruStoreVersion(expected.packageName) != null) return@transaction
         if (
             row.local == expected.local && !row.preferences.hidden && !row.preferences.ignoreRuStore
         ) {
@@ -143,7 +156,6 @@ internal class InstalledSourceRecords(
                     ruStoreDiscovery = SourceDiscovery(checkedAt = System.currentTimeMillis()),
                 ),
             )
-            users.deleteRuStoreCache(row.packageName)
         }
     }
 
@@ -164,12 +176,13 @@ internal class InstalledSourceRecords(
 
     private suspend fun <T> transaction(block: suspend () -> T): T = database.withTransaction(block)
 
-    private suspend fun matchingPackage(
+    private fun matchingPackage(
         name: String,
         requested: Map<String, LocalPackage>,
+        records: Map<String, InstalledRecord>,
     ): InstalledRecord? {
         val expected = requested[name] ?: return null
-        return users.installed(name)?.takeIf {
+        return records[name]?.takeIf {
             it.local == expected && !it.preferences.hidden && !it.preferences.ignoreMarket
         }
     }

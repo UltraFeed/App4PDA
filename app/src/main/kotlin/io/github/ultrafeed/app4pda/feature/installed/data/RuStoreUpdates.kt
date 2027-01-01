@@ -17,24 +17,31 @@ internal suspend fun checkRuStoreVersions(
     records: InstalledAppsStore,
     onProgress: () -> Unit,
 ) {
+    val epoch = repository.revisions.cacheEpoch()
     for (chunk in requested.chunked(AppPolicy.RUSTORE_BATCH_SIZE)) {
         if (!settings.current.isRuStoreCheckEnabled) return
-        val active = chunk.filter { records.sources.ruStoreAllowed(it) }
+        val active = records.sources.ruStoreAllowed(chunk)
         if (active.isEmpty()) continue
         val batch = repository.versions(active.map { it.packageName })
         for (app in active) {
             currentCoroutineContext().ensureActive()
-            if (!settings.current.isRuStoreCheckEnabled) return
-            if (records.sources.ruStoreAllowed(app)) {
-                if (app.packageName in batch.unresolved) records.sources.ruStoreUnresolved(app)
-                else
-                    updateRuStorePage(
-                        app,
-                        batch.found.getValue(app.packageName),
-                        repository,
-                        records,
-                    )
-            }
+            if (
+                !settings.current.isRuStoreCheckEnabled ||
+                    repository.revisions.cacheEpoch() != epoch
+            )
+                return
+            if (app.packageName in batch.unresolved)
+                repository.revisions.publishIfCurrent(epoch) {
+                    records.sources.ruStoreUnresolved(app)
+                }
+            else
+                updateRuStorePage(
+                    app,
+                    batch.found.getValue(app.packageName),
+                    repository,
+                    records,
+                    epoch,
+                )
             onProgress()
         }
     }
@@ -45,13 +52,16 @@ private suspend fun updateRuStorePage(
     listing: RuStoreListing,
     repository: RuStoreRepository,
     records: InstalledAppsStore,
+    epoch: Long,
 ) {
     try {
         val info =
             repository.cached(app.packageName)?.takeIf { it.versionCode == listing.versionCode }
                 ?: repository.details(app.packageName, refresh = true)
-        records.sources.applyRuStore(checkNotNull(app.local), info)
+        repository.revisions.publishIfCurrent(epoch) {
+            records.sources.applyRuStore(checkNotNull(app.local), info)
+        }
     } catch (_: RuStoreUnavailable) {
-        records.sources.ruStoreUnavailable(app)
+        repository.revisions.publishIfCurrent(epoch) { records.sources.ruStoreUnavailable(app) }
     }
 }

@@ -21,7 +21,7 @@ class ForumPostRepository(
         withContext(ioDispatcher) {
             require(topicId >= 0 && postId > 0)
             val snapshot = settings.awaitReady()
-            val revision = cache.revision()
+            val revision = cache.revision(topicId)
             cache.readPost(topicId, postId)?.let { cached ->
                 ensureActive()
                 onCached(cached)

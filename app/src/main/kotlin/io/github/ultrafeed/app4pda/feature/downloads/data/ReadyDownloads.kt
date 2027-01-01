@@ -13,7 +13,7 @@ import java.io.File
 import java.io.IOException
 
 /** A listing snapshot, not a promise that files still exist when an action is invoked. */
-internal class ReadyDownloads {
+internal class ReadyDownloads(private val records: DownloadRecords) {
     private data class Stamp<T>(val size: Long, val modified: Long, val metadata: T)
 
     private data class CachedFile(val stamp: Stamp<DownloadRecord?>, val entry: DownloadEntry)
@@ -70,7 +70,12 @@ internal class ReadyDownloads {
         return try {
             files[file.path]?.takeIf { it.stamp == stamp }?.entry
                 ?: run {
-                    if (!integrityVerified) record?.verify(file)
+                    if (
+                        !integrityVerified &&
+                            record != null &&
+                            !records.verifiedForListing(record, file)
+                    )
+                        record.verify(file)
                     val entry =
                         if (ruStoreCache == null) readyFile(packages, file, record)
                         else ruStoreMetadata(packages, file, record, ruStoreCache)
@@ -108,7 +113,9 @@ internal class ReadyDownloads {
     ): List<DownloadEntry> {
         val parts =
             try {
-                group.verifiedFiles { item -> verifyPart(group, item) }
+                group.verifiedFiles { item ->
+                    verifyPart(group, item, completed[group.file(item).path])
+                }
             } catch (_: IOException) {
                 emptyList()
             } catch (_: IllegalStateException) {
@@ -164,12 +171,23 @@ internal class ReadyDownloads {
                 .map { (_, file) -> expansionEntry(context, file, completed[file.path]) }
     }
 
-    private fun verifyPart(group: PlayDownloadGroup, item: PlayDownloadFile) {
+    private fun verifyPart(
+        group: PlayDownloadGroup,
+        item: PlayDownloadFile,
+        record: DownloadRecord?,
+    ) {
         val file = group.file(item)
         val stamp = Stamp(file.length(), file.lastModified(), item)
         if (!file.isFile || verified[file.path] != stamp) {
             verified.remove(file.path)
-            group.verify(item)
+            val matching = record?.takeIf {
+                it.expectedBytes == item.size &&
+                    it.checksum == item.checksum &&
+                    (it.source == "rustore") == group.isRuStore
+            }
+            val sameAlgorithm = group.isRuStore || matching?.usesSha1 == item.sha256.isBlank()
+            if (matching == null || !sameAlgorithm || !records.verifiedForListing(matching, file))
+                group.verify(item)
             verified[file.path] = stamp
         }
     }
@@ -183,6 +201,7 @@ internal class ReadyDownloads {
             totalBytes = file.length(),
             createdAt = record?.createdAt ?: file.lastModified(),
             note = context.getString(R.string.play_obb),
+            expansion = true,
         )
 }
 

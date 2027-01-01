@@ -27,7 +27,7 @@ internal fun DownloadMenu(
     val files = buildList {
         add(R.string.downloads_save_copy to { onAction(entry, DownloadAction.SAVE) })
         add(R.string.action_open to { onAction(entry, DownloadAction.OPEN) })
-        if (!entry.group && !entry.path.contains("/.play/"))
+        if (!entry.group && !entry.expansion)
             add(
                 R.string.menu_downloads_rename to
                     {
@@ -49,10 +49,12 @@ internal fun DownloadMenu(
     }
     val groups =
         listOf(
-            files,
-            listOf(R.string.menu_info to { onInfo(entry) }),
-            listOf(R.string.menu_delete to { onDelete(entry) }),
-        )
+                files,
+                listOf(R.string.menu_info to { onInfo(entry) }),
+                if (entry.expansion) emptyList()
+                else listOf(R.string.menu_delete to { onDelete(entry) }),
+            )
+            .filter { it.isNotEmpty() }
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
         groups.forEachIndexed { index, actions ->
             if (index > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))

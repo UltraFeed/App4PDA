@@ -23,10 +23,11 @@ private constructor(
 
     fun file(item: PlayDownloadFile): File =
         File(directory, item.name).also {
+            val directChild =
+                it.parentFile == directory &&
+                    it.canonicalFile == File(directory.canonicalFile, item.name)
             require(
-                item.name != MANIFEST &&
-                    item.name.isNotBlank() &&
-                    it.canonicalFile.parentFile == directory.canonicalFile,
+                item.name !in reservedNames && item.name.isNotBlank() && directChild,
             ) {
                 "Invalid delivery file name"
             }
@@ -124,13 +125,24 @@ private constructor(
     companion object {
         const val MANIFEST: String = "play-delivery.json"
         private const val INSTALL_APKS = ".install-apks"
+        internal const val CONTROL = "transfer-state"
+        private val reservedNames =
+            setOf(
+                MANIFEST,
+                "$MANIFEST.bak",
+                "$MANIFEST.new",
+                INSTALL_APKS,
+                CONTROL,
+                "$CONTROL.bak",
+                "$CONTROL.new",
+            )
         private val installationLock = Any()
 
         fun read(directory: File): PlayDownloadGroup? {
-            val manifest = File(directory, MANIFEST)
-            if (!manifest.isFile) return null
+            val manifest = AtomicFile(File(directory, MANIFEST))
+            if (!hasManifest(directory)) return null
             return runCatching {
-                val json = JSONObject(manifest.readText())
+                val json = JSONObject(manifest.openRead().bufferedReader().use { it.readText() })
                 val array = json.getJSONArray("files")
                 PlayDownloadGroup(
                         directory,
@@ -148,10 +160,30 @@ private constructor(
                             )
                         },
                     )
-                    .also { group -> group.files.forEach(group::file) }
+                    .also { group ->
+                        val source = directory.name.substringBefore('-')
+                        require(
+                            source in setOf("play", "rustore") &&
+                                directory.name ==
+                                    "$source-${group.packageName}-${group.versionCode}",
+                        )
+                        require(
+                            group.files.any {
+                                it.type == PlayFileType.BASE || it.type == PlayFileType.APK
+                            },
+                        )
+                        require(group.files.distinctBy { it.name }.size == group.files.size)
+                        group.files.forEach(group::file)
+                    }
             }
                 .getOrNull()
         }
+
+        internal fun hasManifest(directory: File) =
+            File(directory, MANIFEST).exists() || File(directory, "$MANIFEST.bak").exists()
+
+        internal fun directory(root: File, source: String, packageName: String, version: Long) =
+            File(File(root, ".play"), "$source-$packageName-$version")
 
         internal fun create(
             root: File,
@@ -163,7 +195,7 @@ private constructor(
             require(packageName.matches(Regex("[A-Za-z0-9_.]+")) && delivery.isNotEmpty())
             require(delivery.map { it.name }.distinct().size == delivery.size)
             require(source in setOf("play", "rustore"))
-            val directory = File(File(root, ".play"), "$source-$packageName-$version")
+            val directory = directory(root, source, packageName, version)
             check(directory.isDirectory || directory.mkdirs())
             read(directory)?.let { existing ->
                 require(existing.files == delivery.map { it.copy(url = "") }) {
@@ -172,6 +204,9 @@ private constructor(
                 return existing
             }
             val group = PlayDownloadGroup(directory, packageName, version, delivery)
+            check(!hasManifest(directory) && directory.listFiles()?.isEmpty() == true) {
+                "Damaged delivery manifest"
+            }
             delivery.forEach(group::file)
             val manifest =
                 JSONObject()

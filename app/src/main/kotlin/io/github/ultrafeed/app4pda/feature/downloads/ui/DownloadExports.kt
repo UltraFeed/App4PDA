@@ -10,7 +10,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.ultrafeed.app4pda.app.navigation.LocalEntryActive
-import io.github.ultrafeed.app4pda.app.navigation.OnScreenResume
 import io.github.ultrafeed.app4pda.feature.downloads.data.DownloadsRepository
 import org.koin.compose.koinInject
 
@@ -36,8 +35,7 @@ internal fun rememberDownloadExports(model: DownloadsViewModel): DownloadExports
 }
 
 @Composable
-internal fun ObserveDownloads(model: DownloadsViewModel) {
-    OnScreenResume { model.refresh() }
+internal fun ObserveDownloads() {
     val repository: DownloadsRepository = koinInject()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val active = LocalEntryActive.current

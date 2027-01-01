@@ -42,15 +42,25 @@ internal class SelfUpdate(
     val state = mutableState.asStateFlow()
     val enabled = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0
     private var work: Job? = null
+    private var observer: Job? = null
+    @Volatile private var transferStatus: Status? = null
 
     @Synchronized
     fun check(manual: Boolean) {
         if (!enabled || mutableState.value is UpdateState.Ready || work?.isActive == true) return
+        if (observer?.isActive == true) {
+            if (manual)
+                mutableState.compareAndSet(
+                    UpdateState.Idle,
+                    UpdateState.Downloading(transferStatus == Status.PAUSED),
+                )
+            return
+        }
         start(manual) {
             val values = settings.awaitReady().values
             val pending = values[PENDING] as? String
             if (pending != null) {
-                restoreDownload(Json.decodeFromString(pending))
+                observeDownload(Json.decodeFromString(pending), manual)
             } else {
                 val release =
                     releases.latest()?.takeIf {
@@ -74,12 +84,13 @@ internal class SelfUpdate(
             val id = downloads.enqueue(release.asset(release.apkName), file, checksum = checksum)
             val pending = PendingUpdate(release.version, file.path, checksum, id)
             settings.writeValue(PENDING, Json.encodeToString(pending))
-            restoreDownload(pending)
+            observeDownload(pending, false)
         }
     }
 
     fun dismiss() {
-        mutableState.value = UpdateState.Idle
+        val current = mutableState.value
+        if (current !is UpdateState.Ready) mutableState.compareAndSet(current, UpdateState.Idle)
     }
 
     fun finishInstall(ready: UpdateState.Ready) {
@@ -132,26 +143,39 @@ internal class SelfUpdate(
         if (visible) mutableState.value = UpdateState.Message(R.string.self_update_failed)
     }
 
-    private suspend fun restoreDownload(pending: PendingUpdate) {
-        try {
-            val task =
-                downloads.events
-                    .first { tasks ->
-                        tasks.none {
-                            it.id.toLong() == pending.id && it.status !in terminalStatuses
+    @Synchronized
+    private fun observeDownload(pending: PendingUpdate, manual: Boolean) {
+        if (observer?.isActive == true) return
+        transferStatus = null
+        if (manual) mutableState.value = UpdateState.Downloading(false)
+        observer = scope.launch {
+            try {
+                val task =
+                    downloads.events
+                        .first { tasks ->
+                            val status = tasks.firstOrNull { it.id.toLong() == pending.id }?.status
+                            transferStatus = status
+                            val current = mutableState.value
+                            if (current is UpdateState.Downloading)
+                                mutableState.compareAndSet(
+                                    current,
+                                    UpdateState.Downloading(status == Status.PAUSED),
+                                )
+                            status == null || status in terminalStatuses
                         }
-                    }
-                    .firstOrNull { it.id.toLong() == pending.id }
-            val result = UpdateState.Ready(pending.path, pending.version, pending.checksum)
-            if (task?.status == Status.SUCCESS && verifyReady(result)) {
-                mutableState.value = result
-            } else {
-                settings.writeValue(PENDING, null)
-                if (task?.status != Status.CANCELLED)
-                    mutableState.value = UpdateState.Message(R.string.self_update_failed)
+                        .firstOrNull { it.id.toLong() == pending.id }
+                val result = UpdateState.Ready(pending.path, pending.version, pending.checksum)
+                if (task?.status == Status.SUCCESS && verifyReady(result)) {
+                    mutableState.value = result
+                } else {
+                    settings.writeValue(PENDING, null)
+                    mutableState.value =
+                        if (task?.status == Status.CANCELLED) UpdateState.Idle
+                        else UpdateState.Message(R.string.self_update_failed)
+                }
+            } catch (failure: IOException) {
+                report(failure, true)
             }
-        } catch (failure: IOException) {
-            report(failure, true)
         }
     }
 
@@ -207,6 +231,8 @@ private data class PendingUpdate(
 
 internal sealed interface UpdateState {
     data object Idle : UpdateState
+
+    data class Downloading(val paused: Boolean) : UpdateState
 
     data class Offer(val release: GitHubRelease) : UpdateState
 

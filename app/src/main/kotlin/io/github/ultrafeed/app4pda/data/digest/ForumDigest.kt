@@ -115,9 +115,6 @@ class ForumDigest(
 
     private suspend fun preview(topic: Int, revision: Long) {
         val cached = previewLock.withLock {
-            missingTopics.entries.removeAll {
-                System.currentTimeMillis() - it.value !in 0 until AppPolicy.CACHE_TTL_MILLIS
-            }
             if (topic in missingTopics) return
             cache.freshPreview(topic)
         }
@@ -167,8 +164,10 @@ class ForumDigest(
         mutableContent.update { withoutMissing(it) }
     }
 
-    private fun withoutMissing(snapshot: DigestSnapshot) =
-        snapshot.copy(
+    private fun withoutMissing(snapshot: DigestSnapshot): DigestSnapshot {
+        val now = System.currentTimeMillis()
+        missingTopics.entries.removeAll { now - it.value !in 0 until AppPolicy.CACHE_TTL_MILLIS }
+        return snapshot.copy(
             groups =
                 snapshot.groups
                     .map { group ->
@@ -179,18 +178,19 @@ class ForumDigest(
                     .filter { it.entries.isNotEmpty() },
             previews = snapshot.previews.filterKeys { it !in missingTopics },
         )
+    }
 
     suspend fun refresh(userInitiated: Boolean) {
         val revision = generation.get()
         val requested = coverage()
-        refreshes.await(revision to requested) {
+        refreshes.await(revision to requested, userInitiated) {
             val job = checkNotNull(currentCoroutineContext()[Job])
             requests.add(job)
             try {
                 withContext(ioDispatcher) {
                     if (revision != generation.get())
                         throw CancellationException("Digest cache cleared")
-                    val groups = load(userInitiated, requested, revision)
+                    val groups = load(requested, revision)
                     loadPreviews(groups) { preview(it, revision) }
                 }
             } finally {
@@ -201,11 +201,10 @@ class ForumDigest(
     }
 
     private suspend fun load(
-        userInitiated: Boolean,
         requested: DigestCoverage,
         revision: Long,
     ): List<DigestGroup> = lock.withLock {
-        val snapshot = fetch(userInitiated)
+        val snapshot = fetch()
         requested.requireComplete(snapshot.issues)
         previewLock.withLock {
             if (revision != generation.get()) throw CancellationException("Digest cache cleared")
@@ -221,15 +220,14 @@ class ForumDigest(
         }
     }
 
-    private suspend fun fetch(userInitiated: Boolean): DigestSnapshot {
+    private suspend fun fetch(): DigestSnapshot {
         var next: String? = ForumDigestParser.URL
         val pages = mutableSetOf<String>()
         val groups = mutableListOf<DigestGroup>()
         val issues = linkedMapOf<String, Set<DigestKind>>()
         while (next != null) {
-            check(pages.add(next)) { "Digest pagination cycle" }
-            val page =
-                ForumDigestParser.parse(api.loadListing(next, userInitiated = userInitiated), next)
+            if (!pages.add(next)) throw DigestContentException("Digest pagination cycle")
+            val page = ForumDigestParser.parse(api.loadListing(next, userInitiated = false), next)
             groups += page.groups
             page.issues.forEach { issue ->
                 issues[issue.period] = issues[issue.period].orEmpty() + issue.sections

@@ -149,7 +149,6 @@ class DetailsForum(
     ): ForumStage {
         val info =
             if (missing) {
-                cache.removeTopic(topic)
                 null
             } else
                 cache.readTopic(topic)

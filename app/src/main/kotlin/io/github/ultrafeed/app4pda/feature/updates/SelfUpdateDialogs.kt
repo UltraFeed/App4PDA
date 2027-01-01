@@ -48,6 +48,12 @@ internal fun SelfUpdateDialogs(activity: MainActivity, update: SelfUpdate) {
         activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         install(ready.path)
     }
+    (state as? UpdateState.Downloading)?.let { progress ->
+        DownloadingUpdate(progress.paused, update::dismiss) {
+            update.dismiss()
+            activity.navigation.downloadsRequested = true
+        }
+    }
     val offer = state as? UpdateState.Offer ?: return
     OfferUpdate(offer.release, { update.download(offer.release) }, update::dismiss)
 }
@@ -66,6 +72,33 @@ private fun OfferUpdate(release: GitHubRelease, download: () -> Unit, dismiss: (
         dismissButton = {
             TextButton(onClick = dismiss) {
                 Text(stringResource(R.string.self_update_later))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DownloadingUpdate(paused: Boolean, dismiss: () -> Unit, open: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.self_update_check)) },
+        text = {
+            Text(
+                stringResource(
+                    if (paused) R.string.transfer_paused else R.string.transfer_running,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = open,
+            ) {
+                Text(stringResource(R.string.settings_downloads_open_downloads))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss) {
+                Text(stringResource(android.R.string.cancel))
             }
         },
     )

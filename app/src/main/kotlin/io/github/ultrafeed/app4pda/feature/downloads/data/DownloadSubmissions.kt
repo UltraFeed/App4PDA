@@ -72,7 +72,6 @@ internal constructor(
                 delivery.files,
                 delivery.source,
             )
-            true
         }
     }
 

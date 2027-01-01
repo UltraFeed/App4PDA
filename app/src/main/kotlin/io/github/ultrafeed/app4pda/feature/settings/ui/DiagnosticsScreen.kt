@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
@@ -15,7 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,21 +40,22 @@ import io.github.ultrafeed.app4pda.core.ui.theme.AppLayout
 import io.github.ultrafeed.app4pda.data.reports.CrashReports
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun DiagnosticsScreen(onBack: () -> Unit, reports: CrashReports, share: (File) -> Unit) {
-    val entries by SessionLog.entries.collectAsStateWithLifecycle(initialValue = emptyList())
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
-    val matches =
-        remember(entries, query) {
-            val term = query.trim()
-            if (term.isEmpty()) entries
-            else entries.filter { it.line().contains(term, ignoreCase = true) }
-        }
+    val logs by
+        remember(query) { logResults(query.trim()) }
+            .collectAsStateWithLifecycle(initialValue = LogResults())
     val results: @Composable () -> Unit = {
-        LogResults(matches, entries.isEmpty(), filter) { filter = it }
+        LogList(logs, filter) { filter = it }
     }
     val scope = rememberCoroutineScope()
     var sharing by remember { mutableStateOf(false) }
@@ -106,15 +110,37 @@ private enum class LogFilter {
     ERRORS,
 }
 
+private data class LogResults(
+    val matches: List<LogEntry> = emptyList(),
+    val warnings: List<LogEntry> = emptyList(),
+    val errors: List<LogEntry> = emptyList(),
+    val empty: Boolean = true,
+    val term: String = "",
+)
+
+private fun logResults(term: String, dispatcher: CoroutineDispatcher = Dispatchers.Default) =
+    SessionLog.entries.map { entries -> filterLogs(entries, term) }.conflate().flowOn(dispatcher)
+
+private fun filterLogs(entries: List<LogEntry>, term: String): LogResults {
+    val matches =
+        if (term.isEmpty()) entries
+        else entries.filter { it.line().contains(term, ignoreCase = true) }
+    val warnings = mutableListOf<LogEntry>()
+    val errors = mutableListOf<LogEntry>()
+    for (entry in matches) {
+        if (entry.severity == Severity.Warn) warnings.add(entry)
+        else if (entry.severity >= Severity.Error) errors.add(entry)
+    }
+    return LogResults(matches, warnings, errors, entries.isEmpty(), term)
+}
+
 @Composable
-private fun LogResults(
-    matches: List<LogEntry>,
-    empty: Boolean,
+private fun LogList(
+    logs: LogResults,
     filter: LogFilter,
     select: (LogFilter) -> Unit,
 ) {
-    val warnings = remember(matches) { matches.filter { it.severity == Severity.Warn } }
-    val errors = remember(matches) { matches.filter { it.severity >= Severity.Error } }
+    val (matches, warnings, errors, empty) = logs
     val visible =
         when (filter) {
             LogFilter.ALL -> matches
@@ -145,7 +171,21 @@ private fun LogResults(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            LazyColumn(contentPadding = AppLayout.listPadding) {
+            val listState = rememberLazyListState()
+            val newestId = visible.first().id
+            var previousId by remember(logs.term, filter) { mutableLongStateOf(newestId) }
+            SideEffect {
+                // Override key anchoring before remeasurement only when following the live log.
+                if (
+                    newestId > previousId &&
+                        listState.firstVisibleItemIndex == 0 &&
+                        listState.firstVisibleItemScrollOffset == 0
+                ) {
+                    listState.requestScrollToItem(0)
+                }
+                previousId = newestId
+            }
+            LazyColumn(state = listState, contentPadding = AppLayout.listPadding) {
                 items(visible, key = { it.id }) { entry ->
                     LogRow(entry)
                     if (entry.id != visible.last().id)

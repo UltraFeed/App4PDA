@@ -10,6 +10,7 @@ import io.github.ultrafeed.app4pda.core.network.SourceRateLimited
 import io.github.ultrafeed.app4pda.data.database.LocalDatabase
 import io.github.ultrafeed.app4pda.data.forum.ForumApiException
 import io.github.ultrafeed.app4pda.data.forum.ForumFailure
+import io.github.ultrafeed.app4pda.data.forum.stopsPreviewChain
 import io.github.ultrafeed.app4pda.data.googleplay.MarketBatch
 import io.github.ultrafeed.app4pda.data.preferences.AppSettings
 import io.github.ultrafeed.app4pda.data.preferences.SettingsValues
@@ -42,7 +43,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -88,6 +88,8 @@ internal constructor(
     private val mutableState = MutableStateFlow(InstalledAppsState())
     val state: StateFlow<InstalledAppsState> = mutableState.asStateFlow()
     private var refreshJob: Deferred<UpdateCheckResult>? = null
+    private var includesDiscovery = false
+    private var discoveryPending = false
     private var packageRefreshJob: Job? = null
     private var cooldownResume: Job? = null
     private var ruStoreResume: Job? = null
@@ -103,11 +105,14 @@ internal constructor(
                 .distinctUntilChanged()
                 .collectLatest { problem ->
                     if (problem?.localDeferral == true) {
-                        localDatabase.forum().observeQueueState().first { it?.retryAt == 0L }
-                        mutableState.update { current ->
-                            if (current.errors[UpdateSource.FORUM] === problem)
-                                current.copy(errors = current.errors - UpdateSource.FORUM)
-                            else current
+                        localDatabase.forum().observeQueueState().collectLatest { state ->
+                            val remaining = (state?.retryAt ?: 0L) - System.currentTimeMillis()
+                            if (remaining > 0) delay(remaining.milliseconds)
+                            mutableState.update { current ->
+                                if (current.errors[UpdateSource.FORUM] === problem)
+                                    current.copy(errors = current.errors - UpdateSource.FORUM)
+                                else current
+                            }
                         }
                     }
                 }
@@ -201,7 +206,12 @@ internal constructor(
         userInitiated: Boolean = false,
     ): Pair<Deferred<UpdateCheckResult>, Boolean> {
         val previous = refreshJob
-        if (previous?.isActive == true && forceSources.isEmpty()) return previous to false
+        if (previous?.isActive == true && forceSources.isEmpty()) {
+            if (automaticBindings && !includesDiscovery) discoveryPending = true
+            return previous to false
+        }
+        includesDiscovery = automaticBindings
+        discoveryPending = false
         previous?.cancel()
         val job =
             scope.async(start = CoroutineStart.LAZY) {
@@ -211,9 +221,29 @@ internal constructor(
             }
         refreshJob = job
         mutableState.update { it.copy(userRefreshing = userInitiated) }
+        suspend fun discoverPending() {
+            refreshMutex.withLock {
+                if (!foreground || synchronized(this) { refreshJob !== job }) return
+                val pending =
+                    snapshot()
+                        .filter {
+                            it.eligibleForUpdates &&
+                                it.forum.topicId <= 0 &&
+                                !it.bindingSearchCompleted
+                        }
+                        .sortedBy { it.systemWithoutLauncher }
+                UpdatePass(emptySet(), true, settings.awaitReady())
+                    .checkForum(pending, discoveryOnly = true)
+            }
+        }
         job.invokeOnCompletion {
             synchronized(this) {
-                if (refreshJob === job) mutableState.update { it.copy(userRefreshing = false) }
+                if (refreshJob === job) {
+                    mutableState.update { it.copy(userRefreshing = false) }
+                    if (discoveryPending && foreground) {
+                        scope.launch { discoverPending() }
+                    }
+                }
             }
         }
         job.start()
@@ -230,8 +260,8 @@ internal constructor(
         private var needsUser = false
         private var forumPaused = false
         private var searchSessionExpired = false
-        private val requiresSignIn
-            get() = searchSessionExpired && failures == 1
+        private val requiresUser
+            get() = (needsUser || searchSessionExpired) && failures == 1
 
         private var transportProblem: SourceProblem? = null
 
@@ -249,6 +279,7 @@ internal constructor(
                     requested
                         .takeIf { configuration.isRuStoreCheckEnabled }
                         .orEmpty()
+                        .filterNot { it.preferences.ignoreRuStore }
                         .filter {
                             UpdateSource.RUSTORE in forceSources ||
                                 System.currentTimeMillis() - it.ruStoreDiscovery.checkedAt >
@@ -268,7 +299,7 @@ internal constructor(
                 currentCoroutineContext().ensureActive()
                 LocalUpdateNotifications.publish(context, snapshot(), configuration, users)
                 when {
-                    needsUser || requiresSignIn -> UpdateCheckResult.USER_VERIFICATION_REQUIRED
+                    requiresUser -> UpdateCheckResult.USER_VERIFICATION_REQUIRED
                     forumPaused && failures == 1 -> UpdateCheckResult.PAUSED
                     failures > 0 -> UpdateCheckResult.PARTIAL
                     else -> UpdateCheckResult.COMPLETED
@@ -304,14 +335,15 @@ internal constructor(
             }
         }
 
-        private suspend fun checkForum(requested: List<InstalledApp>) {
+        suspend fun checkForum(requested: List<InstalledApp>, discoveryOnly: Boolean = false) {
             for ((index, app) in requested.withIndex()) {
                 currentCoroutineContext().ensureActive()
+                if (discoveryOnly && (!foreground || searchSessionExpired)) return
                 val preferences = users.installed(app.key)?.preferences
                 if (preferences?.hidden == false) {
                     if (!preferences.ignoreForum && !checkTopic(app)) break
                     currentCoroutineContext().ensureActive()
-                    advance(index + 1)
+                    if (!discoveryOnly) advance(index + 1)
                 }
             }
         }
@@ -372,18 +404,16 @@ internal constructor(
         }
 
         private fun scheduleForumResume(failure: ForumApiException?) {
-            if (
-                failure?.statusCode == HttpStatusCode.TooManyRequests.value &&
-                    failure.retryAt == null &&
-                    foreground
-            ) {
+            if (failure?.statusCode == HttpStatusCode.TooManyRequests.value && foreground) {
                 cooldownResume?.cancel()
                 cooldownResume = scope.launch {
                     delay(
-                        maxOf(
-                                failure.retryAfterMillis ?: 0,
-                                AppPolicy.SEARCH_COOLDOWN_MILLIS,
-                            )
+                        (failure.retryAt?.let { it - System.currentTimeMillis() }
+                                ?: maxOf(
+                                    failure.retryAfterMillis ?: 0,
+                                    AppPolicy.SEARCH_COOLDOWN_MILLIS,
+                                ))
+                            .coerceAtLeast(1)
                             .milliseconds,
                     )
                     if (foreground) refresh(forceSources = setOf(UpdateSource.FORUM))
@@ -434,7 +464,8 @@ internal constructor(
         private suspend fun failed(source: UpdateSource, error: Exception) {
             reportFailure(source, error)
             failures++
-            if ((error as? ForumApiException)?.reason == ForumFailure.PAUSED) forumPaused = true
+            if (error is ForumApiException && error.stopsPreviewChain && !error.searchQuota)
+                forumPaused = true
             if ((error as? ForumApiException)?.reason == ForumFailure.VERIFICATION_REQUIRED)
                 needsUser = true
         }
@@ -498,11 +529,6 @@ internal constructor(
                         (force ||
                             System.currentTimeMillis() - it.playDiscovery.checkedAt >
                                 AppPolicy.PLAY_CHECK_INTERVAL_MILLIS)
-                }
-                .filter { app ->
-                    users.installed(app.key)?.let {
-                        !it.preferences.hidden && !it.preferences.ignoreMarket
-                    } == true
                 }
                 .sortedBy { it.systemWithoutLauncher }
                 .associateBy { it.packageName }

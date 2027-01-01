@@ -142,6 +142,10 @@ class AppDetailsViewModel(
                         )
                 mutableState.value =
                     mutableState.value.copy(data = completed, loading = false, playLoading = false)
+            } catch (cancelled: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                mutableState.value = mutableState.value.copy(loading = false, playLoading = false)
+                throw cancelled
             } catch (_: IOException) {
                 // A child operation's timeout does not cancel this screen's loading job.
                 currentCoroutineContext().ensureActive()

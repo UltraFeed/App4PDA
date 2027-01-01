@@ -21,7 +21,7 @@ object ForumDigestParser {
     fun parse(html: String, url: String): DigestPage {
         val document = Jsoup.parse(html, url)
         val posts = document.select(".postcontent")
-        check(posts.isNotEmpty()) { "Unsupported digest page" }
+        if (posts.isEmpty()) throw DigestContentException("Unsupported digest page")
         val parsed =
             posts
                 .filter { post -> post.allElements.any { period.matches(it.ownText().trim()) } }
@@ -96,9 +96,10 @@ private class DigestPost(private val periodPattern: Regex) {
                 ?.queryParameter("showtopic")
                 ?.toIntOrNull()
         if (topic != null) {
-            val type = checkNotNull(kind) { "Digest entry without a section heading" }
-            check(period.isNotBlank() && category.isNotBlank()) {
-                "Digest entry without period/category"
+            val type =
+                kind ?: throw DigestContentException("Digest entry without a section heading")
+            if (period.isBlank() || category.isBlank()) {
+                throw DigestContentException("Digest entry without period/category")
             }
             entries
                 .getOrPut(Triple(period, category, type)) { mutableListOf() }

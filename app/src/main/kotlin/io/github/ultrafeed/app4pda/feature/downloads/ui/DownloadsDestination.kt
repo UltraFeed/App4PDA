@@ -75,7 +75,7 @@ internal fun DownloadsDestination(
             { exports.file.launch(it) },
             { exports.directory.launch(null) },
         )
-    ObserveDownloads(model)
+    ObserveDownloads()
     DownloadsPage(
         activity,
         ui,
@@ -209,7 +209,7 @@ private fun DownloadsPage(
     ScreenFrame(onBack, null) {
         DownloadsScreen(
             ui,
-            { model.refresh(retryFailed = true) },
+            { model.retry { onAction(it, DownloadAction.SAVE) } },
             model::delete,
             model::rename,
             onAction,

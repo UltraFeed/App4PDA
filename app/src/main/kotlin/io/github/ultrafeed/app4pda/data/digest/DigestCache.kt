@@ -43,9 +43,25 @@ internal class DigestCache(
     private val mutex = Mutex()
     private val index by lazy { readTopics().toMutableMap() }
     private var dirty = 0
+    private val removed = mutableSetOf<Int>()
 
     private fun writeTopics() {
         if (dirty == 0) return
+        if (removed.isNotEmpty()) {
+            val current = readContent()
+            val filtered =
+                current.groups
+                    .map { group ->
+                        group.copy(entries = group.entries.filterNot { it.topicId in removed })
+                    }
+                    .filter { it.entries.isNotEmpty() }
+            if (filtered != current.groups) {
+                content.writeText(
+                    Json.encodeToString(CachedDigest(current.checkedAt, filtered, current.issues)),
+                )
+            }
+            removed.clear()
+        }
         val entries = index
         entries.entries.removeAll {
             now() - it.value.fetchedAt !in 0 until AppPolicy.CACHE_TTL_MILLIS
@@ -61,7 +77,9 @@ internal class DigestCache(
             mutex.withLock {
                 val current = readContent()
                 val ids = current.groups.flatMap { it.entries }.map { it.topicId }.toSet()
-                current.copy(
+                DigestSnapshot(
+                    groups = current.groups,
+                    issues = current.issues,
                     previews =
                         index
                             .filter { (id, value) ->
@@ -111,6 +129,7 @@ internal class DigestCache(
                 checked.delete()
                 topics.delete()
                 index.clear()
+                removed.clear()
                 dirty = 0
             }
         }
@@ -118,24 +137,14 @@ internal class DigestCache(
     suspend fun removeTopic(topic: Int) =
         withContext(ioDispatcher) {
             mutex.withLock {
-                val current = readContent()
-                val groups =
-                    current.groups
-                        .map { group ->
-                            group.copy(entries = group.entries.filterNot { it.topicId == topic })
-                        }
-                        .filter { it.entries.isNotEmpty() }
-                if (groups != current.groups) {
-                    val stored = Json.decodeFromString<CachedDigest>(read(content))
-                    content.writeText(Json.encodeToString(stored.copy(groups = groups)))
-                }
+                removed.add(topic)
                 index.remove(topic)
                 dirty++
-                writeTopics()
+                if (dirty >= AppPolicy.DIGEST_PREVIEW_BATCH_SIZE) writeTopics()
             }
         }
 
-    private fun readContent(): DigestSnapshot =
+    private fun readContent(): CachedDigest =
         try {
             val data = Json.decodeFromString<CachedDigest>(read(content))
             val timestamp =
@@ -149,12 +158,12 @@ internal class DigestCache(
                 now() - timestamp in 0 until AppPolicy.CACHE_TTL_MILLIS &&
                     data.groups.all { it.period in periods }
             ) {
-                DigestSnapshot(groups = data.groups, issues = data.issues)
-            } else DigestSnapshot()
+                data.copy(checkedAt = timestamp)
+            } else CachedDigest(0, emptyList(), emptyList())
         } catch (_: IOException) {
-            DigestSnapshot()
+            CachedDigest(0, emptyList(), emptyList())
         } catch (_: SerializationException) {
-            DigestSnapshot()
+            CachedDigest(0, emptyList(), emptyList())
         }
 
     suspend fun save(snapshot: DigestSnapshot) =
@@ -167,6 +176,7 @@ internal class DigestCache(
                     )
                 }
                 checked.writeText("${now()}")
+                removed.clear()
             }
         }
 

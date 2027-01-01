@@ -184,9 +184,13 @@
     <string name="menu_app_run">Launch</string>
     <string name="menu_app_unlink">Unbind</string>
     <string name="menu_delete">Delete</string>
-    <string name="transfer_corrupt">Could not read the download state</string>
+    <string name="transfer_corrupt">Download files or metadata are damaged</string>
+    <string name="transfer_delete_file">Delete this file and its download data?</string>
     <string name="transfer_delete_corrupt">Stop the download and delete all files in this set?</string>
     <string name="menu_downloads_rename">Rename</string>
+    <string name="download_name_taken">A file with this name already exists. Choose another name.</string>
+    <string name="download_rename_failed">Could not rename the file.</string>
+    <string name="invalid_download_name">Enter a filename without path separators. The names “.” and “..” are invalid.</string>
     <string name="menu_info">Info</string>
     <string name="menu_link">Bind</string>
     <string name="menu_open_forum">Open Forum</string>

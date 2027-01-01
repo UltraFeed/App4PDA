@@ -140,7 +140,7 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
             }
             HttpStatusCode.Forbidden.value,
             HttpStatusCode.ServiceUnavailable.value -> Unit
-            else -> verification.result.complete(null)
+            else -> verification.result.complete(ForumVerification.Outcome.Failed)
         }
     }
 
@@ -156,7 +156,7 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
             error.errorCode,
         )
         if (request.isForMainFrame && request.url.toString() == view.url)
-            verification.result.complete(null)
+            verification.result.complete(ForumVerification.Outcome.Failed)
     }
 
     private fun inspectPage(view: WebView, url: String, finished: Boolean = false) {
@@ -175,7 +175,7 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
         ) { ready ->
             if (view.url != url || verification.result.isCompleted) return@evaluateJavascript
             if (finished && failedDocument == url && ready == "false") {
-                verification.result.complete(null)
+                verification.result.complete(ForumVerification.Outcome.Failed)
             } else if (ready == "true") {
                 val cookie =
                     CookieManager.getInstance()
@@ -183,9 +183,17 @@ private class ForumVerificationClient(private val verification: ForumVerificatio
                         .orEmpty()
                         .split(';')
                         .map(String::trim)
-                        .firstOrNull { it.startsWith("cf_clearance=") }
-                forumAccessEvent("verification-ready", url)
-                verification.result.complete(cookie.orEmpty())
+                        .firstOrNull {
+                            it.startsWith("cf_clearance=") && it.substringAfter('=').isNotBlank()
+                        }
+                forumAccessEvent(
+                    if (cookie == null) "verification-document-only" else "verification-ready",
+                    url,
+                )
+                verification.result.complete(
+                    if (cookie == null) ForumVerification.Outcome.DocumentOnly
+                    else ForumVerification.Outcome.Cleared(cookie),
+                )
             }
         }
     }
